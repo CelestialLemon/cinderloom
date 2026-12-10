@@ -1,0 +1,1210 @@
+// Cinderloom — the Battlefield: three Shrines, the Sundial, the hand dock and
+// a step-by-step AI playback controller. Fits a single desktop viewport.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import {
+  ATTUNED_ORDERS,
+  HAND_CAP,
+  MAX_LOOM_CAP,
+  RADIANCE_TO_WIN,
+  SHRINES,
+  SHRINE_NAMES,
+  WARDENS,
+  chooseAiAction,
+  chooseAiMulligan,
+  createGame,
+  findUnit,
+  getCard,
+  getCardCost,
+  getClaimValue,
+  getEffectiveArmor,
+  getEffectiveMaxVitality,
+  getEffectivePower,
+  getLegalActions,
+  getShrinePower,
+  getWarden,
+  hasKeyword,
+  isUnitReady,
+  meetsAttunement,
+  tryApplyAction,
+  type ActionResult,
+  type CardInstance,
+  type GameAction,
+  type GameState,
+  type PlayerIndex,
+  type PlayerState,
+  type ShrineId,
+  type SlotId,
+  type UnitState,
+  type Warden,
+} from '../../engine';
+import { LoomIconSvg, ORDER_META, OrderEmblemSvg, RadianceIconSvg, SHRINE_COLORS, ShrineCrestSvg, WardenPortraitSvg, DialPhaseIconSvg } from '../../art';
+import { playEventsAudio, soundEngine } from '../../audio';
+import { CardView } from '../components/CardView';
+import { TIER_META } from '../hub/TitleHub';
+import { makeId, type MatchRecord } from '../storage';
+import {
+  DIAL_LABEL,
+  accumulateStats,
+  describeEvents,
+  emptyStats,
+  type Callout,
+  type ChronicleEntry,
+  type EnemyReveal,
+  type MatchStats,
+} from './chronicle';
+import { MatchSummaryModal } from './MatchSummaryModal';
+import { MulliganOverlay } from './MulliganOverlay';
+import { SundialWidget, DIAL_COLOR } from './SundialWidget';
+import { CalloutTag, UnitTile, previewStrike, previewVolley, type CombatPreview, type UnitCallout, type UnitTargetKind } from './UnitTile';
+
+export interface BattlefieldScreenProps {
+  playerDeck: string[];
+  playerDeckName: string;
+  wardenId: string;
+  mode: 'quick' | 'draft';
+  /** Match seed; defaults to a time-based seed. */
+  seed?: number;
+  onMatchComplete: (record: MatchRecord) => void;
+  onRematch: () => void;
+  onNextWarden: (wardenId: string) => void;
+  onExit: () => void;
+  onOpenRules: () => void;
+}
+
+type Selection =
+  | { kind: 'none' }
+  | { kind: 'kindle' }
+  | { kind: 'hand'; instanceId: string }
+  | { kind: 'deployTarget'; instanceId: string; shrine: ShrineId; slot: SlotId; targetIds: string[] }
+  | { kind: 'unit'; unitId: string; mode: 'strike' | 'volley' };
+
+type InspectRef = { kind: 'hand'; instanceId: string } | { kind: 'unit'; unitId: string } | { kind: 'card'; cardId: string };
+
+type PileTab = 'myDiscard' | 'myKindle' | 'foeDiscard' | 'foeKindle';
+
+const ME: PlayerIndex = 0;
+const FOE: PlayerIndex = 1;
+const AI_DELAY: Readonly<Record<1 | 2, number>> = { 1: 550, 2: 220 };
+/** Safety valve: force the AI to end its turn after this many actions. */
+const AI_STEP_LIMIT = 60;
+const CALLOUT_MS = 1700;
+const HAND_ZOOM = 0.74;
+
+const BLESSINGS: Readonly<Record<ShrineId, { label: string; tip: string; color: string }>> = {
+  verdant: { label: 'Mend', tip: 'Blessing — Mend: when you score this Shrine, heal your units here by 1.', color: '#bef264' },
+  crown: { label: 'Surge', tip: 'Blessing — Surge: when you score this Shrine, gain +1 Loom next turn.', color: '#fde047' },
+  cinder: { label: 'Scorch', tip: 'Blessing — Scorch: when you score this Shrine, deal 1 damage to an enemy at the Crown Spire or Cinder Vault.', color: '#fb923c' },
+};
+
+const SLOT_NAME: Readonly<Record<SlotId, string>> = { vanguard: 'Vanguard', sanctum: 'Sanctum' };
+
+function channelDescription(state: GameState, u: UnitState): string {
+  const def = getCard(u.cardId);
+  if (def.effects.channel) return def.abilityText;
+  const front = state.players[u.owner].board[u.shrine].vanguard;
+  return front ? `${getCard(front.cardId).name} gains +1/+1 this turn.` : 'Heal 1 and gain +1 Power this turn.';
+}
+
+// ---------------------------------------------------------------- small HUD pieces
+
+function RadianceBar({ value, tone, callouts, compact }: { value: number; tone: 'player' | 'enemy'; callouts: Callout[]; compact?: boolean }) {
+  const pct = Math.min(100, (value / RADIANCE_TO_WIN) * 100);
+  const fill = tone === 'player' ? 'linear-gradient(90deg,#a8822f,#fcd34d,#fff1c7)' : 'linear-gradient(90deg,#7f1d1d,#e11d48,#fda4af)';
+  return (
+    <div className={`relative flex items-center gap-1.5 ${compact ? 'w-[180px]' : 'w-[210px]'}`} title={`${value} / ${RADIANCE_TO_WIN} Radiance`}>
+      <RadianceIconSvg className={`h-5 w-5 shrink-0 ${tone === 'player' ? 'text-amber-300' : 'text-rose-300'}`} />
+      <div className="relative h-3 flex-1 overflow-hidden rounded-full border border-black/60 bg-black/60 shadow-inner">
+        <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct}%`, background: fill }} />
+        {Array.from({ length: RADIANCE_TO_WIN - 1 }, (_, i) => (
+          <span key={i} className="absolute top-0 h-full w-px bg-black/40" style={{ left: `${((i + 1) / RADIANCE_TO_WIN) * 100}%` }} />
+        ))}
+      </div>
+      <span className="w-[46px] shrink-0 text-right font-display text-[13px] font-bold text-[#f3ead8]">
+        {value}
+        <span className="text-[10px] text-[#8a7f6c]">/{RADIANCE_TO_WIN}</span>
+      </span>
+      {callouts.map((c, i) =>
+        c.kind === 'radiance' ? (
+          <span
+            key={c.id}
+            className={`animate-callout pointer-events-none absolute top-0 left-1/2 z-40 rounded-md border px-1.5 font-display text-[13px] font-bold whitespace-nowrap shadow-lg ${
+              tone === 'player' ? 'border-amber-100 bg-amber-400 text-amber-950' : 'border-rose-200 bg-rose-700 text-rose-50'
+            }`}
+            style={{ animationDelay: `${i * 140}ms` }}
+          >
+            +{c.amount} ✦
+          </span>
+        ) : null,
+      )}
+    </div>
+  );
+}
+
+function LoomOrbs({ player }: { player: PlayerState }) {
+  const total = Math.min(MAX_LOOM_CAP + 3, Math.max(player.maxLoom, player.currentLoom));
+  return (
+    <div className="flex items-center gap-1" title={`Loom ${player.currentLoom} / ${player.maxLoom}${player.surgeLoom ? ` · +${player.surgeLoom} Surge next turn` : ''}`}>
+      <LoomIconSvg className="h-4 w-4 shrink-0 text-cyan-300" />
+      <div className="flex items-center gap-[3px]">
+        {Array.from({ length: total }, (_, i) => {
+          const filled = i < player.currentLoom;
+          return (
+            <span
+              key={i}
+              className="h-2.5 w-2.5 rounded-full border transition-all duration-300"
+              style={{
+                borderColor: filled ? '#cffafe' : 'rgba(103,232,249,0.35)',
+                background: filled ? 'radial-gradient(circle at 35% 30%, #ecfeff, #22d3ee 55%, #0e7490)' : 'rgba(8,47,73,0.6)',
+                boxShadow: filled ? '0 0 6px rgba(103,232,249,0.8)' : undefined,
+              }}
+            />
+          );
+        })}
+      </div>
+      <span className="font-display text-[12px] font-bold text-cyan-100">
+        {player.currentLoom}/{player.maxLoom}
+      </span>
+      {player.surgeLoom > 0 && <span className="rounded-full border border-cyan-200/60 bg-cyan-500/20 px-1.5 text-[9.5px] font-bold text-cyan-100">+{player.surgeLoom} Surge</span>}
+    </div>
+  );
+}
+
+function AttunementGems({ player, small }: { player: PlayerState; small?: boolean }) {
+  return (
+    <div className="flex items-center gap-1.5" title="Order Attunement (raised by Kindling cards of that Order)">
+      {ATTUNED_ORDERS.map((o) => {
+        const n = player.attunement[o];
+        return (
+          <span key={o} className={`flex items-center gap-0.5 ${n === 0 ? 'opacity-35' : ''}`} title={`${ORDER_META[o].name} Attunement ${n}`}>
+            <OrderEmblemSvg order={o} className={small ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
+            <span className="font-display text-[11px] font-bold" style={{ color: ORDER_META[o].accent }}>
+              {n}
+            </span>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function PileCount({ label, value, onClick, title }: { label: string; value: number; onClick?: () => void; title?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={!onClick}
+      className="flex flex-col items-center rounded-md border border-white/10 bg-black/30 px-1.5 py-[1px] leading-none enabled:hover:border-amber-300/50 enabled:hover:bg-black/50 disabled:cursor-default"
+      title={title ?? label}
+    >
+      <span className="font-display text-[12px] font-bold text-[#f3ead8]">{value}</span>
+      <span className="text-[8px] tracking-wider text-[#8a7f6c] uppercase">{label}</span>
+    </button>
+  );
+}
+
+function IconButton({ onClick, title, children, active }: { onClick: () => void; title: string; children: ReactNode; active?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-label={title}
+      data-active={active || undefined}
+      className="pill-toggle flex h-7 min-w-7 items-center justify-center rounded-full px-2 font-display text-[11px] font-bold"
+    >
+      {children}
+    </button>
+  );
+}
+
+function ActionButton({ onClick, children, tone = 'brass', title, disabled }: { onClick: () => void; children: ReactNode; tone?: 'brass' | 'ember' | 'crimson' | 'cyan' | 'emerald'; title?: string; disabled?: boolean }) {
+  const cls =
+    tone === 'ember'
+      ? 'btn-ember'
+      : tone === 'crimson'
+        ? 'border border-rose-300/70 bg-gradient-to-b from-rose-500 to-rose-800 text-white hover:brightness-110'
+        : tone === 'cyan'
+          ? 'border border-cyan-200/70 bg-gradient-to-b from-cyan-500 to-cyan-800 text-white hover:brightness-110'
+          : tone === 'emerald'
+            ? 'border border-emerald-200/70 bg-gradient-to-b from-emerald-500 to-emerald-800 text-white hover:brightness-110'
+            : 'btn-brass';
+  return (
+    <button type="button" onClick={onClick} title={title} disabled={disabled} className={`${cls} max-w-[300px] shrink-0 truncate rounded-lg px-2.5 py-1 text-[11.5px] font-semibold disabled:opacity-40`}>
+      {children}
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------- pile viewer
+
+function PileViewer({ game, warden, tab, setTab, onClose, onInspect }: { game: GameState; warden: Warden; tab: PileTab; setTab: (t: PileTab) => void; onClose: () => void; onInspect: (cardId: string | null) => void }) {
+  const piles: Record<PileTab, { label: string; cards: CardInstance[] }> = {
+    myDiscard: { label: 'Your Discard', cards: game.players[ME].discard },
+    myKindle: { label: 'Your Kindled', cards: game.players[ME].kindlePile },
+    foeDiscard: { label: `${warden.name} Discard`, cards: game.players[FOE].discard },
+    foeKindle: { label: `${warden.name} Kindled`, cards: game.players[FOE].kindlePile },
+  };
+  const cards = piles[tab].cards;
+  return (
+    <div className="absolute inset-0 z-40 flex animate-fade-in items-center justify-center bg-black/60 p-6" onClick={onClose}>
+      <div className="panel-brass flex max-h-[80%] w-full max-w-[640px] animate-pop-in flex-col gap-3 rounded-2xl p-4" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Card piles">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-display text-[15px] font-bold tracking-widest text-[#fbf3e0] uppercase">Kindle &amp; Discard Piles</h3>
+          <button type="button" onClick={onClose} className="btn-brass rounded-full px-3 py-1 text-[12px]">
+            Close (Esc)
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {(Object.keys(piles) as PileTab[]).map((t) => (
+            <button key={t} type="button" data-active={tab === t} onClick={() => setTab(t)} className="pill-toggle rounded-full px-3 py-1 font-display text-[11px] font-semibold">
+              {piles[t].label} ({piles[t].cards.length})
+            </button>
+          ))}
+        </div>
+        <div className="grid min-h-[80px] grid-cols-2 gap-1.5 overflow-y-auto pr-1">
+          {cards.length === 0 && <p className="col-span-2 py-6 text-center font-lore text-[15px] text-[#8a7f6c] italic">This pile is empty.</p>}
+          {[...cards].reverse().map((c) => (
+            <CardView key={c.instanceId} card={getCard(c.cardId)} size="compact" onMouseEnter={() => onInspect(c.cardId)} onMouseLeave={() => onInspect(null)} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- chronicle
+
+const TONE_CLASS: Readonly<Record<ChronicleEntry['tone'], string>> = {
+  system: 'text-[#8a7f6c]',
+  player: 'text-amber-100',
+  enemy: 'text-rose-200',
+  combat: 'text-orange-200',
+  radiance: 'text-yellow-200',
+  dial: 'text-violet-200',
+  death: 'text-rose-300',
+  victory: 'text-amber-300 font-bold',
+};
+
+function Chronicle({ entries, grow }: { entries: ChronicleEntry[]; grow: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [entries.length, grow]);
+  return (
+    <div className={`panel-brass flex min-h-0 flex-col rounded-xl ${grow ? 'flex-1' : 'h-[132px] shrink-0'}`}>
+      <div className="flex items-center justify-between border-b border-[rgba(201,162,75,0.18)] px-2.5 py-1">
+        <span className="font-display text-[10.5px] font-bold tracking-widest text-amber-200/80 uppercase">Battle Chronicle</span>
+        <span className="text-[9px] text-[#6f6656]">{entries.length} entries</span>
+      </div>
+      <div ref={ref} className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1.5">
+        {entries.length === 0 && <p className="font-lore text-[13px] text-[#6f6656] italic">The Shrines wait in silence…</p>}
+        {entries.map((e) =>
+          e.tone === 'system' && e.text.startsWith('Turn ') ? (
+            <div key={e.id} className="mt-1.5 mb-0.5 flex items-center gap-1.5 text-[9.5px] font-bold tracking-wider text-[#a89d86] uppercase">
+              <span className="h-px flex-1 bg-[rgba(201,162,75,0.25)]" />
+              {e.text}
+              <span className="h-px flex-1 bg-[rgba(201,162,75,0.25)]" />
+            </div>
+          ) : (
+            <p key={e.id} className={`text-[11px] leading-snug ${TONE_CLASS[e.tone]}`}>
+              <span className="mr-1 text-[9px] text-[#6f6656]">T{e.turn}</span>
+              {e.text}
+            </p>
+          ),
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- screen
+
+export function BattlefieldScreen({
+  playerDeck,
+  playerDeckName,
+  wardenId,
+  mode,
+  seed,
+  onMatchComplete,
+  onRematch,
+  onNextWarden,
+  onExit,
+  onOpenRules,
+}: BattlefieldScreenProps): ReactElement {
+  const warden: Warden = getWarden(wardenId) ?? WARDENS[0]!;
+  const wardenIdx = WARDENS.findIndex((w) => w.id === warden.id);
+  const nextWarden = wardenIdx >= 0 ? (WARDENS[wardenIdx + 1] ?? null) : null;
+
+  const [game, setGame] = useState<GameState>(() =>
+    createGame({
+      seed: seed ?? (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0,
+      decks: [[...playerDeck], [...warden.deck]],
+      playerNames: ['You', warden.name],
+    }),
+  );
+  const [stats, setStats] = useState<MatchStats>(emptyStats);
+  const [chronicle, setChronicle] = useState<ChronicleEntry[]>([]);
+  const [callouts, setCallouts] = useState<Callout[]>([]);
+  const [reveal, setReveal] = useState<EnemyReveal | null>(null);
+  const [selection, setSelection] = useState<Selection>({ kind: 'none' });
+  const [hover, setHover] = useState<InspectRef | null>(null);
+  const [pinned, setPinned] = useState<InspectRef | null>(null);
+  const [speed, setSpeed] = useState<1 | 2>(1);
+  const [muted, setMuted] = useState(() => soundEngine.isMuted());
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [pileTab, setPileTab] = useState<PileTab | null>(null);
+  const [showSummary, setShowSummary] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const idRef = useRef(1);
+  const aiStepRef = useRef(0);
+  const recordedRef = useRef(false);
+  const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+
+  // Clear every pending callout timer on unmount (rematch remounts the screen).
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      for (const t of timers) clearTimeout(t);
+      timers.clear();
+    };
+  }, []);
+
+  const later = useCallback((fn: () => void, ms: number) => {
+    const t = setTimeout(() => {
+      timersRef.current.delete(t);
+      fn();
+    }, ms);
+    timersRef.current.add(t);
+  }, []);
+
+  /** Fold one action's result into the screen: audio, chronicle, callouts, stats. */
+  const commit = useCallback(
+    (before: GameState, res: ActionResult) => {
+      playEventsAudio(res.events, { perspective: ME });
+      const batch = describeEvents(res.events, before, res.state, idRef.current, { names: ['You', warden.name], perspective: ME });
+      idRef.current = batch.nextId;
+      setGame(res.state);
+      setStats((s) => accumulateStats(s, res.events));
+      if (batch.entries.length) setChronicle((c) => [...c, ...batch.entries].slice(-160));
+      if (batch.callouts.length) {
+        const ids = new Set(batch.callouts.map((c) => c.id));
+        setCallouts((c) => [...c, ...batch.callouts]);
+        later(() => setCallouts((c) => c.filter((x) => !ids.has(x.id))), CALLOUT_MS);
+      }
+      if (batch.reveal) setReveal(batch.reveal);
+    },
+    [warden.name, later],
+  );
+
+  const myTurn = game.phase === 'playing' && game.activePlayer === ME;
+  const legal = useMemo<GameAction[]>(() => (myTurn ? getLegalActions(game) : []), [game, myTurn]);
+  const me = game.players[ME];
+  const foe = game.players[FOE];
+
+  const flash = useCallback(
+    (msg: string) => {
+      setNotice(msg);
+      later(() => setNotice((n) => (n === msg ? null : n)), 1800);
+    },
+    [later],
+  );
+
+  const dispatch = useCallback(
+    (action: GameAction) => {
+      if (!myTurn) return;
+      soundEngine.resume();
+      const res = tryApplyAction(game, action);
+      if (!res) {
+        flash('That move is not legal right now.');
+        return;
+      }
+      commit(game, res);
+      setSelection({ kind: 'none' });
+      setPinned(null);
+    },
+    [game, myTurn, commit, flash],
+  );
+
+  // ------------------------------------------------ AI playback controller
+  useEffect(() => {
+    if (game.activePlayer === ME) aiStepRef.current = 0;
+    if (game.phase !== 'playing' || game.activePlayer !== FOE) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      aiStepRef.current += 1;
+      let action: GameAction = { type: 'end_turn' };
+      if (aiStepRef.current <= AI_STEP_LIMIT) {
+        try {
+          action = chooseAiAction(game, warden.tier, (game.seed + aiStepRef.current * 7919 + game.turnNumber * 104729) >>> 0);
+        } catch {
+          action = { type: 'end_turn' };
+        }
+      }
+      const res = tryApplyAction(game, action) ?? tryApplyAction(game, { type: 'end_turn' });
+      if (res && !cancelled) commit(game, res);
+    }, AI_DELAY[speed]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [game, speed, warden.tier, commit]);
+
+  // ------------------------------------------------ match end
+  useEffect(() => {
+    if (game.phase !== 'gameover' || recordedRef.current) return;
+    recordedRef.current = true;
+    onMatchComplete({
+      id: makeId('match'),
+      timestamp: Date.now(),
+      playerDeckName,
+      wardenId: warden.id,
+      won: game.winner === ME,
+      turns: game.turnNumber,
+      playerRadiance: game.players[ME].radiance,
+      aiRadiance: game.players[FOE].radiance,
+      mode,
+    });
+  }, [game, onMatchComplete, playerDeckName, warden.id, mode]);
+
+  useEffect(() => {
+    if (game.phase !== 'gameover') return;
+    setSelection({ kind: 'none' });
+    const t = setTimeout(() => setShowSummary(true), 1100);
+    return () => clearTimeout(t);
+  }, [game.phase]);
+
+  // Drop the selection whenever the turn passes.
+  useEffect(() => {
+    if (!myTurn) setSelection({ kind: 'none' });
+  }, [myTurn]);
+
+  // ------------------------------------------------ keyboard
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setSelection({ kind: 'none' });
+      setPinned(null);
+      setPileTab(null);
+      setConfirmLeave(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // ------------------------------------------------ mulligan
+  const confirmMulligan = (ids: string[]) => {
+    const r1 = tryApplyAction(game, { type: 'mulligan', playerIndex: ME, cardInstanceIds: ids });
+    if (!r1) return;
+    const aiIds = chooseAiMulligan(r1.state, FOE, warden.tier);
+    const r2 = tryApplyAction(r1.state, { type: 'mulligan', playerIndex: FOE, cardInstanceIds: aiIds }) ?? tryApplyAction(r1.state, { type: 'mulligan', playerIndex: FOE, cardInstanceIds: [] });
+    if (!r2) {
+      commit(game, r1);
+      return;
+    }
+    commit(game, { state: r2.state, events: [...r1.events, ...r2.events] });
+  };
+
+  // ------------------------------------------------ derived selection info
+  const selHand = selection.kind === 'hand' || selection.kind === 'deployTarget' ? me.hand.find((c) => c.instanceId === selection.instanceId) ?? null : null;
+  const selHandDef = selHand ? getCard(selHand.cardId) : null;
+  const handPlays = useMemo(
+    () => (selHand ? legal.filter((a) => (a.type === 'play_unit' || a.type === 'play_spell') && a.cardInstanceId === selHand.instanceId) : []),
+    [legal, selHand],
+  );
+  const deploySlots = useMemo(() => {
+    const m = new Map<string, Extract<GameAction, { type: 'play_unit' }>[]>();
+    if (selection.kind !== 'hand') return m;
+    for (const a of handPlays) {
+      if (a.type !== 'play_unit') continue;
+      const k = `${a.shrine}:${a.slot}`;
+      m.set(k, [...(m.get(k) ?? []), a]);
+    }
+    return m;
+  }, [handPlays, selection.kind]);
+  const spellPlays = handPlays.filter((a): a is Extract<GameAction, { type: 'play_spell' }> => a.type === 'play_spell');
+  const spellUnitTargets = new Set(spellPlays.flatMap((a) => (a.target?.kind === 'unit' ? [a.target.unitId] : [])));
+  const spellShrineTargets = new Set(spellPlays.flatMap((a) => (a.target?.kind === 'shrine' ? [a.target.shrine] : [])));
+  const untargetedSpell = spellPlays.find((a) => !a.target) ?? null;
+  const canKindleSel = !!selHand && legal.some((a) => a.type === 'kindle' && a.cardInstanceId === selHand.instanceId);
+
+  const selUnit = selection.kind === 'unit' ? findUnit(game, selection.unitId) : null;
+  const unitActions = useMemo(
+    () => (selUnit ? legal.filter((a) => 'unitId' in a && a.unitId === selUnit.instanceId) : []),
+    [legal, selUnit],
+  );
+  const strikeAction = unitActions.find((a): a is Extract<GameAction, { type: 'strike' }> => a.type === 'strike') ?? null;
+  const volleyActions = unitActions.filter((a): a is Extract<GameAction, { type: 'volley' }> => a.type === 'volley');
+  const claimAction = unitActions.find((a) => a.type === 'claim') ?? null;
+  const channelAction = unitActions.find((a) => a.type === 'channel') ?? null;
+  const marchActions = unitActions.filter((a): a is Extract<GameAction, { type: 'march' }> => a.type === 'march');
+  const unitMode = selection.kind === 'unit' ? (selection.mode === 'volley' && volleyActions.length > 0 ? 'volley' : strikeAction ? 'strike' : volleyActions.length ? 'volley' : 'strike') : 'strike';
+
+  const unitHasActions = (u: UnitState): boolean => myTurn && u.owner === ME && legal.some((a) => 'unitId' in a && a.unitId === u.instanceId);
+
+  // ------------------------------------------------ interactions
+  const clickHandCard = (c: CardInstance) => {
+    if (!myTurn) {
+      setPinned({ kind: 'hand', instanceId: c.instanceId });
+      return;
+    }
+    if (selection.kind === 'kindle') {
+      dispatch({ type: 'kindle', cardInstanceId: c.instanceId });
+      return;
+    }
+    soundEngine.play('uiClick');
+    if ((selection.kind === 'hand' || selection.kind === 'deployTarget') && selection.instanceId === c.instanceId) setSelection({ kind: 'none' });
+    else setSelection({ kind: 'hand', instanceId: c.instanceId });
+  };
+
+  const clickUnit = (u: UnitState) => {
+    if (selection.kind === 'deployTarget' && selection.targetIds.includes(u.instanceId)) {
+      dispatch({ type: 'play_unit', cardInstanceId: selection.instanceId, shrine: selection.shrine, slot: selection.slot, targetId: u.instanceId });
+      return;
+    }
+    if (selection.kind === 'hand' && spellUnitTargets.has(u.instanceId)) {
+      const a = spellPlays.find((x) => x.target?.kind === 'unit' && x.target.unitId === u.instanceId);
+      if (a) dispatch(a);
+      return;
+    }
+    if (selection.kind === 'unit' && selUnit && u.owner === FOE) {
+      const volley = volleyActions.find((a) => a.targetUnitId === u.instanceId);
+      if (unitMode === 'strike' && strikeAction?.targetUnitId === u.instanceId) return dispatch(strikeAction);
+      if (unitMode === 'volley' && volley) return dispatch(volley);
+      if (strikeAction?.targetUnitId === u.instanceId) return dispatch(strikeAction);
+      if (volley) return dispatch(volley);
+    }
+    if (unitHasActions(u)) {
+      soundEngine.play('uiClick');
+      if (selection.kind === 'unit' && selection.unitId === u.instanceId) setSelection({ kind: 'none' });
+      else setSelection({ kind: 'unit', unitId: u.instanceId, mode: 'strike' });
+      return;
+    }
+    setPinned({ kind: 'unit', unitId: u.instanceId });
+  };
+
+  const clickSlot = (shrine: ShrineId, slot: SlotId) => {
+    if (selection.kind === 'hand') {
+      const acts = deploySlots.get(`${shrine}:${slot}`);
+      if (!acts || acts.length === 0) return;
+      const plain = acts.find((a) => !a.targetId);
+      if (plain) return dispatch(plain);
+      setSelection({ kind: 'deployTarget', instanceId: selection.instanceId, shrine, slot, targetIds: acts.map((a) => a.targetId!) });
+      return;
+    }
+    if (selection.kind === 'unit') {
+      const m = marchActions.find((a) => a.destShrine === shrine && a.destSlot === slot);
+      if (m) dispatch(m);
+    }
+  };
+
+  const clickNexus = (shrine: ShrineId) => {
+    if (selection.kind !== 'hand' || !spellShrineTargets.has(shrine)) return;
+    const a = spellPlays.find((x) => x.target?.kind === 'shrine' && x.target.shrine === shrine);
+    if (a) dispatch(a);
+  };
+
+  const cancel = () => {
+    setSelection({ kind: 'none' });
+    setPinned(null);
+  };
+
+  // ------------------------------------------------ board target helpers
+  const targetFor = (u: UnitState): UnitTargetKind | null => {
+    if (selection.kind === 'deployTarget') return selection.targetIds.includes(u.instanceId) ? 'deploy' : null;
+    if (selection.kind === 'hand') return spellUnitTargets.has(u.instanceId) ? 'spell' : null;
+    if (selection.kind === 'unit' && selUnit) {
+      if (unitMode === 'strike' && strikeAction?.targetUnitId === u.instanceId) return 'strike';
+      if (unitMode === 'volley' && volleyActions.some((a) => a.targetUnitId === u.instanceId)) return 'volley';
+    }
+    return null;
+  };
+  const previewFor = (u: UnitState, t: UnitTargetKind | null): CombatPreview | null => {
+    if (!selUnit || !t) return null;
+    if (t === 'strike') return previewStrike(game, selUnit, u);
+    if (t === 'volley') return previewVolley(selUnit, u);
+    return null;
+  };
+
+  const unitCallouts = (unitId: string): UnitCallout[] =>
+    callouts.filter((c): c is UnitCallout => c.kind === 'unit' && c.unitId === unitId && c.tone !== 'death');
+  const deathCallouts = (owner: PlayerIndex, shrine: ShrineId, slot: SlotId): UnitCallout[] =>
+    callouts.filter((c): c is UnitCallout => c.kind === 'unit' && c.tone === 'death' && c.pos?.owner === owner && c.pos.shrine === shrine && c.pos.slot === slot);
+
+  const playerLeadsAll = SHRINES.every((s) => getShrinePower(game, ME, s) > getShrinePower(game, FOE, s));
+  const foeLeadsAll = SHRINES.every((s) => getShrinePower(game, FOE, s) > getShrinePower(game, ME, s));
+
+  const banner = [...callouts].reverse().find((c) => c.kind === 'dial' || c.kind === 'triad') ?? null;
+
+  // ------------------------------------------------ inspector
+  const selectedInspect: InspectRef | null =
+    selection.kind === 'hand' || selection.kind === 'deployTarget'
+      ? { kind: 'hand', instanceId: selection.instanceId }
+      : selection.kind === 'unit'
+        ? { kind: 'unit', unitId: selection.unitId }
+        : null;
+  const inspect = hover ?? selectedInspect ?? pinned;
+  let inspectCardId: string | null = null;
+  let inspectUnit: UnitState | null = null;
+  if (inspect?.kind === 'hand') inspectCardId = me.hand.find((c) => c.instanceId === inspect.instanceId)?.cardId ?? null;
+  else if (inspect?.kind === 'unit') {
+    inspectUnit = findUnit(game, inspect.unitId);
+    inspectCardId = inspectUnit?.cardId ?? null;
+  } else if (inspect?.kind === 'card') inspectCardId = inspect.cardId;
+  const inspectDef = inspectCardId ? getCard(inspectCardId) : null;
+
+  const hoverHandlers = (ref: InspectRef) => ({
+    onMouseEnter: () => setHover(ref),
+    onMouseLeave: () => setHover((h) => (h && JSON.stringify(h) === JSON.stringify(ref) ? null : h)),
+  });
+
+  // ------------------------------------------------ end-turn hints
+  const hints: string[] = [];
+  if (myTurn) {
+    if (!me.hasKindledThisTurn && me.hand.length > 0) hints.push('free Kindle available');
+    if (legal.some((a) => a.type === 'play_unit' || a.type === 'play_spell')) hints.push('playable cards');
+    if (legal.some((a) => a.type === 'strike' || a.type === 'claim' || a.type === 'volley' || a.type === 'channel')) hints.push('ready units');
+  }
+
+  // ------------------------------------------------ render helpers
+  const renderEnemySlot = (shrine: ShrineId, slot: SlotId) => {
+    const u = foe.board[shrine][slot];
+    if (!u) {
+      return (
+        <div className="relative flex h-full w-full items-center justify-center rounded-lg border border-dashed border-rose-300/10 bg-black/15">
+          <span className="text-[9px] tracking-widest text-rose-200/20 uppercase">{SLOT_NAME[slot]}</span>
+          {deathCallouts(FOE, shrine, slot).map((c, i) => (
+            <CalloutTag key={c.id} callout={c} index={i} />
+          ))}
+        </div>
+      );
+    }
+    const t = targetFor(u);
+    return (
+      <UnitTile
+        unit={u}
+        card={getCard(u.cardId)}
+        dial={game.dial}
+        activePlayer={game.activePlayer}
+        target={t}
+        preview={previewFor(u, t)}
+        callouts={unitCallouts(u.instanceId)}
+        onClick={() => clickUnit(u)}
+        {...hoverHandlers({ kind: 'unit', unitId: u.instanceId })}
+      />
+    );
+  };
+
+  const renderPlayerSlot = (shrine: ShrineId, slot: SlotId) => {
+    const u = me.board[shrine][slot];
+    if (!u) {
+      const deploy = selection.kind === 'hand' && deploySlots.has(`${shrine}:${slot}`);
+      const march = selection.kind === 'unit' && marchActions.some((a) => a.destShrine === shrine && a.destSlot === slot);
+      const active = deploy || march;
+      return (
+        <button
+          type="button"
+          disabled={!active}
+          onClick={() => clickSlot(shrine, slot)}
+          className={`relative flex h-full w-full items-center justify-center rounded-lg border border-dashed transition-all ${
+            deploy
+              ? 'animate-target-pulse border-amber-300/90 bg-amber-400/15 text-amber-100 shadow-[0_0_16px_-2px_rgba(252,211,77,0.6)] hover:bg-amber-400/25'
+              : march
+                ? 'animate-target-pulse border-emerald-300/90 bg-emerald-400/15 text-emerald-100 shadow-[0_0_16px_-2px_rgba(52,211,153,0.6)] hover:bg-emerald-400/25'
+                : 'border-amber-200/10 bg-black/15 text-amber-100/20'
+          }`}
+        >
+          <span className={`font-display tracking-widest uppercase ${active ? 'text-[11px] font-bold' : 'text-[9px]'}`}>
+            {deploy ? `Deploy ${SLOT_NAME[slot]}` : march ? 'March Here' : SLOT_NAME[slot]}
+          </span>
+          {deathCallouts(ME, shrine, slot).map((c, i) => (
+            <CalloutTag key={c.id} callout={c} index={i} />
+          ))}
+        </button>
+      );
+    }
+    const t = targetFor(u);
+    return (
+      <UnitTile
+        unit={u}
+        card={getCard(u.cardId)}
+        dial={game.dial}
+        activePlayer={game.activePlayer}
+        ready={myTurn && isUnitReady(u)}
+        selected={selection.kind === 'unit' && selection.unitId === u.instanceId}
+        target={t}
+        callouts={unitCallouts(u.instanceId)}
+        onClick={() => clickUnit(u)}
+        {...hoverHandlers({ kind: 'unit', unitId: u.instanceId })}
+      />
+    );
+  };
+
+  const renderShrine = (shrine: ShrineId) => {
+    const mine = getShrinePower(game, ME, shrine);
+    const theirs = getShrinePower(game, FOE, shrine);
+    const lead = mine > theirs ? 'me' : theirs > mine ? 'foe' : 'tie';
+    const total = Math.max(1, mine + theirs);
+    const blessing = BLESSINGS[shrine];
+    const nexusTarget = selection.kind === 'hand' && spellShrineTargets.has(shrine);
+    const scored = callouts.some((c) => c.kind === 'shrine' && c.shrine === shrine);
+    return (
+      <div
+        key={shrine}
+        className={`relative flex min-h-0 min-w-0 flex-col gap-1 overflow-visible rounded-xl border p-1.5 transition-shadow ${scored ? 'shadow-[0_0_24px_-4px_rgba(252,211,77,0.7)]' : ''}`}
+        style={{
+          borderColor: `${SHRINE_COLORS[shrine].accent}33`,
+          background: `linear-gradient(180deg, ${SHRINE_COLORS[shrine].deep}cc, rgba(12,10,15,0.85) 40%, ${SHRINE_COLORS[shrine].deep}aa)`,
+        }}
+      >
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden rounded-xl" style={{ color: SHRINE_COLORS[shrine].accent }}>
+          <ShrineCrestSvg shrine={shrine} variant="watermark" className="h-3/5 w-3/5 opacity-[0.07]" />
+        </div>
+        {/* Header */}
+        <div className="relative flex h-[44px] shrink-0 flex-col justify-center gap-0.5 rounded-lg bg-black/35 px-1.5">
+          <div className="flex items-center gap-1.5">
+            <ShrineCrestSvg shrine={shrine} className="h-6 w-6 shrink-0" />
+            <span className="min-w-0 flex-1 truncate font-display text-[12px] font-bold tracking-wider text-[#fbf3e0]">{SHRINE_NAMES[shrine]}</span>
+            <span
+              className="shrink-0 cursor-help rounded-full border px-1.5 text-[9px] font-bold tracking-wider uppercase"
+              style={{ color: blessing.color, borderColor: `${blessing.color}66`, background: `${blessing.color}1a` }}
+              title={blessing.tip}
+            >
+              {blessing.label}
+            </span>
+          </div>
+          <div className="flex items-center gap-1 text-[9.5px] font-bold" title={`Power at ${SHRINE_NAMES[shrine]}: ${warden.name} ${theirs} vs You ${mine}. Higher Power at end of turn scores 1 Radiance.`}>
+            <span className="w-4 text-right text-rose-200">{theirs}</span>
+            <div className="relative flex h-1.5 flex-1 overflow-hidden rounded-full bg-black/60">
+              <div className="h-full transition-all duration-500" style={{ width: `${(theirs / total) * 100}%`, background: lead === 'foe' ? '#f43f5e' : lead === 'tie' ? '#64748b' : '#9f1239' }} />
+              <div className="h-full flex-1 transition-all duration-500" style={{ background: mine + theirs === 0 ? '#334155' : lead === 'me' ? 'linear-gradient(90deg,#10b981,#fcd34d)' : lead === 'tie' ? '#94a3b8' : '#065f46' }} />
+            </div>
+            <span className="w-4 text-amber-100">{mine}</span>
+            {lead === 'me' && playerLeadsAll ? (
+              <span className="rounded-full border border-amber-100 bg-gradient-to-b from-amber-200 to-amber-500 px-1 text-[8.5px] text-amber-950 shadow-[0_0_10px_rgba(252,211,77,0.8)]">TRIAD +4!</span>
+            ) : (
+              <span className={`w-[50px] shrink-0 text-[8px] tracking-wide whitespace-nowrap uppercase ${lead === 'me' ? 'text-emerald-300' : lead === 'foe' ? 'text-rose-300' : 'text-slate-400'}`}>
+                {lead === 'me' ? 'You lead' : lead === 'foe' ? (foeLeadsAll ? 'Foe Triad' : 'Foe leads') : 'Tied'}
+              </span>
+            )}
+          </div>
+        </div>
+        {/* Slots */}
+        <div className="relative min-h-0 flex-1">{renderEnemySlot(shrine, 'sanctum')}</div>
+        <div className="relative min-h-0 flex-1">{renderEnemySlot(shrine, 'vanguard')}</div>
+        <button
+          type="button"
+          disabled={!nexusTarget}
+          onClick={() => clickNexus(shrine)}
+          className={`relative flex h-[20px] shrink-0 items-center justify-center gap-1.5 rounded-md text-[9px] font-bold tracking-[0.2em] uppercase transition-all ${
+            nexusTarget
+              ? 'animate-target-pulse border border-amber-300 bg-amber-500/25 text-amber-100 shadow-[0_0_14px_rgba(251,191,36,0.6)]'
+              : 'text-[#8a7f6c]/70'
+          }`}
+        >
+          <span className="h-px flex-1" style={{ background: `linear-gradient(90deg, transparent, ${SHRINE_COLORS[shrine].accent}66)` }} />
+          {nexusTarget ? `Target ${SHRINE_NAMES[shrine]}` : 'Nexus'}
+          <span className="h-px flex-1" style={{ background: `linear-gradient(90deg, ${SHRINE_COLORS[shrine].accent}66, transparent)` }} />
+        </button>
+        <div className="relative min-h-0 flex-1">{renderPlayerSlot(shrine, 'vanguard')}</div>
+        <div className="relative min-h-0 flex-1">{renderPlayerSlot(shrine, 'sanctum')}</div>
+      </div>
+    );
+  };
+
+  // ------------------------------------------------ action strip
+  const renderActionStrip = (): ReactNode => {
+    if (game.phase === 'mulligan') return <span className="text-[12px] text-[#b5a890]">Choose which opening cards to keep…</span>;
+    if (game.phase === 'gameover') return <span className="font-display text-[13px] font-bold text-amber-200">{game.winner === ME ? 'Victory!' : 'Defeat.'} The match is over.</span>;
+    if (!myTurn)
+      return (
+        <span className="flex items-center gap-2 text-[12px] text-rose-200/90">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />
+          {warden.name} is acting…
+        </span>
+      );
+    const cancelBtn = (
+      <ActionButton onClick={cancel} title="Cancel (Esc)">
+        Cancel (Esc)
+      </ActionButton>
+    );
+    if (selection.kind === 'kindle') {
+      return (
+        <>
+          <span className="text-[12px] text-orange-200">🔥 Kindle mode — click any card in your hand to Kindle it (+1 Loom, +1 Attunement, Echo).</span>
+          {cancelBtn}
+        </>
+      );
+    }
+    if (selection.kind === 'deployTarget' && selHandDef) {
+      return (
+        <>
+          <span className="text-[12px] text-amber-100">
+            Choose target for <span className="font-bold">{selHandDef.name}</span>'s Deploy at {SHRINE_NAMES[selection.shrine]} {SLOT_NAME[selection.slot]}.
+          </span>
+          {cancelBtn}
+        </>
+      );
+    }
+    if (selection.kind === 'hand' && selHand && selHandDef) {
+      const cost = getCardCost(game, selHand.cardId);
+      const unmet = !meetsAttunement(me, selHandDef);
+      let guide: string;
+      if (handPlays.length === 0) guide = unmet ? 'Attunement not yet met.' : cost > me.currentLoom ? `Needs ${cost} Loom (you have ${me.currentLoom}).` : 'No legal placement right now.';
+      else if (selHandDef.type === 'unit') guide = 'Choose a glowing open slot to deploy.';
+      else if (untargetedSpell) guide = 'Ready to cast.';
+      else guide = spellShrineTargets.size ? 'Choose a Shrine Nexus to target.' : 'Choose a glowing target.';
+      return (
+        <>
+          <span className="max-w-[340px] truncate text-[12px] text-[#e9dfca]">
+            <span className="font-display font-bold text-amber-100">{selHandDef.name}</span> — {guide}
+          </span>
+          {untargetedSpell && (
+            <ActionButton tone="ember" onClick={() => dispatch(untargetedSpell)}>
+              Cast Spell
+            </ActionButton>
+          )}
+          {canKindleSel && (
+            <ActionButton tone="ember" onClick={() => dispatch({ type: 'kindle', cardInstanceId: selHand.instanceId })} title={`Kindle Echo: ${selHandDef.kindleText}`}>
+              🔥 Kindle (+1 Loom &amp; Echo): {selHandDef.kindleText}
+            </ActionButton>
+          )}
+          {cancelBtn}
+        </>
+      );
+    }
+    if (selection.kind === 'unit' && selUnit) {
+      const def = getCard(selUnit.cardId);
+      const claimValue = getClaimValue(game, selUnit);
+      const strikeTarget = strikeAction ? findUnit(game, strikeAction.targetUnitId) : null;
+      return (
+        <>
+          <span className="max-w-[150px] truncate font-display text-[12px] font-bold text-amber-100">{def.name}</span>
+          {strikeAction && volleyActions.length > 0 ? (
+            <div className="flex overflow-hidden rounded-lg border border-white/15">
+              <button
+                type="button"
+                onClick={() => setSelection({ kind: 'unit', unitId: selUnit.instanceId, mode: 'strike' })}
+                className={`px-2.5 py-1 text-[11.5px] font-semibold ${unitMode === 'strike' ? 'bg-rose-600 text-white' : 'bg-black/40 text-rose-200 hover:bg-black/60'}`}
+              >
+                ⚔ Strike
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelection({ kind: 'unit', unitId: selUnit.instanceId, mode: 'volley' })}
+                className={`px-2.5 py-1 text-[11.5px] font-semibold ${unitMode === 'volley' ? 'bg-cyan-600 text-white' : 'bg-black/40 text-cyan-200 hover:bg-black/60'}`}
+              >
+                ➶ Volley
+              </button>
+            </div>
+          ) : strikeAction && strikeTarget ? (
+            <ActionButton tone="crimson" onClick={() => dispatch(strikeAction)} title={previewStrike(game, selUnit, strikeTarget).text}>
+              ⚔ Strike {getCard(strikeTarget.cardId).name}
+            </ActionButton>
+          ) : volleyActions.length > 0 ? (
+            <span className="text-[11px] text-cyan-200">➶ Volley: click a glowing enemy</span>
+          ) : null}
+          {claimAction && (
+            <ActionButton tone="ember" onClick={() => dispatch(claimAction)} title="Claim this unguarded Shrine for Radiance">
+              ✦ Claim (+{claimValue} Rad)
+            </ActionButton>
+          )}
+          {channelAction && (
+            <ActionButton tone="cyan" onClick={() => dispatch(channelAction)} title={channelDescription(game, selUnit)}>
+              Channel: {channelDescription(game, selUnit)}
+            </ActionButton>
+          )}
+          {marchActions.length > 0 && <span className="text-[11px] text-emerald-300">March: click a green slot</span>}
+          {cancelBtn}
+        </>
+      );
+    }
+    return (
+      <span className="text-[12px] text-[#b5a890]">
+        Select a card in hand or a glowing ready unit. {me.hasKindledThisTurn ? 'Kindle used this turn.' : 'You may Kindle one card this turn for +1 Loom.'}
+      </span>
+    );
+  };
+
+  // ------------------------------------------------ hand
+  const handCount = me.hand.length;
+  const overlap = handCount > 5 ? -Math.min(46, (handCount - 5) * 12) : 6;
+
+  const tier = TIER_META[warden.tier];
+
+  return (
+    <div className="relative flex h-screen w-full flex-col overflow-hidden text-[#f3ead8] select-none">
+      {/* ============================ Enemy HUD */}
+      <header className="relative z-20 flex h-[52px] shrink-0 items-center gap-3 border-b border-[rgba(201,162,75,0.25)] bg-gradient-to-b from-[#1d1018] to-[#120d13] px-3">
+        <div className={`h-10 w-10 shrink-0 overflow-hidden rounded-full border-2 ${!myTurn && game.phase === 'playing' ? 'border-rose-400 shadow-[0_0_14px_rgba(244,63,94,0.7)]' : 'border-rose-300/30'}`}>
+          <WardenPortraitSvg warden={warden.id} className="h-full w-full" />
+        </div>
+        <div className="flex min-w-0 flex-col leading-tight">
+          <span className="truncate font-display text-[13px] font-bold text-[#fbf3e0]">{warden.name}</span>
+          <span className="w-fit rounded-full border px-1.5 text-[9px] font-bold tracking-wider uppercase" style={{ color: tier.color, background: tier.bg, borderColor: `${tier.color}55` }}>
+            {tier.label}
+          </span>
+        </div>
+        <RadianceBar value={foe.radiance} tone="enemy" callouts={callouts.filter((c) => c.kind === 'radiance' && c.player === FOE)} compact />
+        <LoomOrbs player={foe} />
+        <AttunementGems player={foe} small />
+        <div className="flex items-center gap-1">
+          <PileCount label="Hand" value={foe.hand.length} title={`${warden.name}'s hand (max ${HAND_CAP})`} />
+          <PileCount label="Deck" value={foe.deck.length} />
+          <PileCount label="Disc." value={foe.discard.length + foe.kindlePile.length} onClick={() => setPileTab('foeDiscard')} title="View enemy discard & kindle piles" />
+        </div>
+        <div className="flex-1" />
+        <div className="flex items-center gap-1.5">
+          <IconButton onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))} title={`AI speed ${speed}x (click to toggle)`} active={speed === 2}>
+            {speed}x
+          </IconButton>
+          <IconButton
+            onClick={() => {
+              const next = !muted;
+              soundEngine.setMuted(next);
+              setMuted(next);
+              if (!next) soundEngine.resume();
+            }}
+            title={muted ? 'Unmute sound' : 'Mute sound'}
+          >
+            {muted ? '🔇' : '🔊'}
+          </IconButton>
+          <IconButton onClick={onOpenRules} title="Field Guide (rules)">
+            ?
+          </IconButton>
+          {confirmLeave ? (
+            <span className="flex items-center gap-1 rounded-full border border-rose-300/50 bg-rose-900/40 py-0.5 pr-1 pl-2 text-[11px]">
+              Leave match?
+              <button type="button" onClick={onExit} className="rounded-full bg-rose-600 px-2 py-0.5 font-bold text-white hover:bg-rose-500">
+                Yes
+              </button>
+              <button type="button" onClick={() => setConfirmLeave(false)} className="rounded-full bg-black/40 px-2 py-0.5 hover:bg-black/60">
+                No
+              </button>
+            </span>
+          ) : (
+            <IconButton onClick={() => (game.phase === 'gameover' ? onExit() : setConfirmLeave(true))} title="Leave match">
+              Leave
+            </IconButton>
+          )}
+        </div>
+      </header>
+
+      {/* ============================ Arena */}
+      <main className="relative flex min-h-0 flex-1 gap-2.5 px-3 py-2">
+        {/* Left rail */}
+        <aside className="flex w-[188px] shrink-0 flex-col gap-2">
+          <div className="panel-brass rounded-xl px-2 pt-2 pb-1.5">
+            <SundialWidget dial={game.dial} roundNumber={Math.max(1, game.roundNumber)} turnNumber={Math.max(1, game.turnNumber)} />
+          </div>
+          <div
+            className={`rounded-xl border px-2 py-1.5 text-center font-display text-[13px] font-bold tracking-widest uppercase transition-all ${
+              myTurn
+                ? 'border-amber-300/70 bg-gradient-to-b from-amber-500/25 to-amber-700/10 text-amber-100 shadow-[0_0_18px_-4px_rgba(252,211,77,0.7)]'
+                : game.phase === 'playing'
+                  ? 'border-rose-400/50 bg-rose-900/25 text-rose-200'
+                  : 'border-white/10 bg-black/30 text-[#b5a890]'
+            }`}
+          >
+            {game.phase === 'mulligan' ? 'Mulligan' : game.phase === 'gameover' ? 'Match Over' : myTurn ? 'Your Turn' : 'Warden Acting…'}
+          </div>
+          <div className="panel-brass flex min-h-0 flex-col gap-1 rounded-xl p-2">
+            <span className="font-display text-[9.5px] font-bold tracking-widest text-rose-200/80 uppercase">Enemy Reveal</span>
+            {reveal ? (
+              <div key={reveal.id} className="flex animate-pop-in flex-col gap-1">
+                <span className="text-[10px] text-[#b5a890]">
+                  {reveal.action === 'kindled' ? '🔥 Kindled' : '▶ Played'} · Turn {reveal.turn}
+                </span>
+                <CardView card={getCard(reveal.cardId)} size="compact" {...hoverHandlers({ kind: 'card', cardId: reveal.cardId })} onClick={() => setPinned({ kind: 'card', cardId: reveal.cardId })} />
+              </div>
+            ) : (
+              <span className="font-lore text-[12px] text-[#6f6656] italic">No cards revealed yet.</span>
+            )}
+          </div>
+          <button type="button" onClick={() => setPileTab('foeKindle')} className="btn-brass rounded-lg px-2 py-1 text-[11px] font-semibold">
+            🔍 Kindle / Discard Peek
+          </button>
+        </aside>
+
+        {/* Board */}
+        <section className="relative grid min-w-0 flex-1 grid-cols-3 gap-2.5">
+          {SHRINES.map(renderShrine)}
+          {banner && (
+            <div
+              key={banner.id}
+              className="animate-banner pointer-events-none absolute top-1/2 left-1/2 z-30 rounded-2xl border-2 px-8 py-3 text-center shadow-2xl backdrop-blur-sm"
+              style={
+                banner.kind === 'dial'
+                  ? { borderColor: DIAL_COLOR[banner.to], background: 'rgba(15,12,20,0.88)', boxShadow: `0 0 40px ${DIAL_COLOR[banner.to]}66` }
+                  : { borderColor: '#fde68a', background: 'rgba(40,26,6,0.9)', boxShadow: '0 0 50px rgba(252,211,77,0.6)' }
+              }
+            >
+              {banner.kind === 'dial' ? (
+                <div className="flex items-center gap-3">
+                  <DialPhaseIconSvg phase={banner.to} className="h-9 w-9" />
+                  <div className="text-left">
+                    <div className="text-[10px] font-bold tracking-[0.3em] text-[#b5a890] uppercase">The Sundial turns</div>
+                    <div className="font-display text-2xl font-bold tracking-widest uppercase" style={{ color: DIAL_COLOR[banner.to] }}>
+                      {DIAL_LABEL[banner.to]}
+                    </div>
+                  </div>
+                </div>
+              ) : banner.kind === 'triad' ? (
+                <div>
+                  <div className="font-display text-2xl font-bold tracking-widest text-gilded uppercase">Triad Convergence</div>
+                  <div className="text-[12px] text-amber-100">{banner.player === ME ? 'You hold' : `${warden.name} holds`} all three Shrines!</div>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </section>
+
+        {/* Right rail */}
+        <aside className="flex w-[248px] shrink-0 flex-col gap-2">
+          {inspectDef && (
+            <div className="panel-brass flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto rounded-xl p-2">
+              {inspectUnit && (
+                <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                  <span className={`rounded px-1.5 font-bold ${inspectUnit.owner === ME ? 'bg-amber-500/20 text-amber-100' : 'bg-rose-500/20 text-rose-100'}`}>
+                    {inspectUnit.owner === ME ? 'Yours' : warden.name}
+                  </span>
+                  <span className="rounded bg-orange-500/20 px-1.5 text-orange-100">⚔ {getEffectivePower(inspectUnit)}</span>
+                  <span className={`rounded px-1.5 ${inspectUnit.vitality < getEffectiveMaxVitality(inspectUnit) ? 'bg-rose-500/25 text-rose-100' : 'bg-emerald-500/20 text-emerald-100'}`}>
+                    ♥ {inspectUnit.vitality}/{getEffectiveMaxVitality(inspectUnit)}
+                  </span>
+                  {getEffectiveArmor(inspectUnit) > 0 && <span className="rounded bg-slate-500/30 px-1.5 text-slate-100">⛨ {getEffectiveArmor(inspectUnit)}</span>}
+                  {hasKeyword(inspectUnit, 'aegis') && <span className="rounded bg-sky-500/25 px-1.5 text-sky-100">Aegis</span>}
+                  {inspectUnit.frozen > 0 && <span className="rounded bg-cyan-400/25 px-1.5 text-cyan-100">Frozen</span>}
+                  {inspectUnit.owner === game.activePlayer && (
+                    <span className="rounded bg-black/40 px-1.5 text-[#e9dfca]">
+                      {isUnitReady(inspectUnit) ? 'Ready' : inspectUnit.summonedThisTurn && !hasKeyword(inspectUnit, 'swift') ? 'Resting' : 'Exhausted'}
+                    </span>
+                  )}
+                  <span className="text-[#8a7f6c]">
+                    {SHRINE_NAMES[inspectUnit.shrine]} · {SLOT_NAME[inspectUnit.slot]}
+                  </span>
+                </div>
+              )}
+              <div style={{ zoom: 0.82 }}>
+                <CardView
+                  card={inspectDef}
+                  size="inspector"
+                  effectiveCost={getCardCost(game, inspectDef.id)}
+                  attunementUnmet={inspect?.kind === 'hand' ? !meetsAttunement(me, inspectDef) : undefined}
+                />
+              </div>
+            </div>
+          )}
+          <Chronicle entries={chronicle} grow={!inspectDef} />
+        </aside>
+      </main>
+
+      {/* ============================ Action strip */}
+      <div className="relative z-20 flex h-[38px] shrink-0 items-center justify-center gap-2 overflow-hidden border-t border-[rgba(201,162,75,0.15)] bg-black/40 px-4">
+        {notice ? <span className="text-[12px] font-semibold text-rose-300">{notice}</span> : renderActionStrip()}
+      </div>
+
+      {/* ============================ Player dock */}
+      <footer className="relative z-10 flex shrink-0 flex-col border-t border-[rgba(201,162,75,0.3)] bg-gradient-to-b from-[#16121b] to-[#0d0b10]">
+        <div className="flex h-[46px] items-center gap-3 px-3">
+          <div className={`h-9 w-9 shrink-0 overflow-hidden rounded-full border-2 ${myTurn ? 'border-amber-300 shadow-[0_0_12px_rgba(252,211,77,0.7)]' : 'border-amber-200/30'}`}>
+            <WardenPortraitSvg warden="player" className="h-full w-full" />
+          </div>
+          <RadianceBar value={me.radiance} tone="player" callouts={callouts.filter((c) => c.kind === 'radiance' && c.player === ME)} />
+          <LoomOrbs player={me} />
+          <AttunementGems player={me} />
+          <button
+            type="button"
+            disabled={!myTurn || me.hasKindledThisTurn || me.hand.length === 0}
+            onClick={() => setSelection((s) => (s.kind === 'kindle' ? { kind: 'none' } : { kind: 'kindle' }))}
+            className={`rounded-full border px-3 py-1 font-display text-[11.5px] font-bold tracking-wider transition-all disabled:cursor-not-allowed ${
+              selection.kind === 'kindle'
+                ? 'border-orange-200 bg-gradient-to-b from-orange-400 to-orange-700 text-white shadow-[0_0_18px_rgba(249,115,22,0.8)]'
+                : myTurn && !me.hasKindledThisTurn
+                  ? 'animate-ember-pulse border-orange-300/80 bg-orange-500/20 text-orange-100 hover:bg-orange-500/35'
+                  : 'border-white/10 bg-black/30 text-[#6f6656]'
+            }`}
+            title="Kindle a card from hand: +1 max Loom, +1 Attunement in its Order, and trigger its Kindle Echo. Once per turn."
+          >
+            🔥 {me.hasKindledThisTurn ? 'Kindled ✓' : selection.kind === 'kindle' ? 'Pick a card…' : 'Kindle'}
+          </button>
+          <div className="flex items-center gap-1">
+            <PileCount label="Deck" value={me.deck.length} />
+            <PileCount label="Disc." value={me.discard.length} onClick={() => setPileTab('myDiscard')} title="View your discard pile" />
+            <PileCount label="Kindled" value={me.kindlePile.length} onClick={() => setPileTab('myKindle')} title="View your kindled cards" />
+          </div>
+          <div className="flex-1" />
+          <button
+            type="button"
+            disabled={!myTurn}
+            onClick={() => dispatch({ type: 'end_turn' })}
+            className="btn-ember relative rounded-xl px-6 py-1.5 font-display text-[14px] font-bold tracking-[0.16em] uppercase"
+            title={hints.length ? `You still have: ${hints.join(', ')}` : 'End your turn'}
+          >
+            End Turn
+            {hints.length > 0 && <span className="absolute -top-1 -right-1 h-3 w-3 animate-pulse rounded-full border border-amber-100 bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.9)]" />}
+          </button>
+        </div>
+        <div className="flex h-[156px] items-end justify-center px-3 pb-1.5">
+          {me.hand.map((c, i) => {
+            const def = getCard(c.cardId);
+            const playable = myTurn && legal.some((a) => (a.type === 'play_unit' || a.type === 'play_spell') && a.cardInstanceId === c.instanceId);
+            const selected = (selection.kind === 'hand' || selection.kind === 'deployTarget') && selection.instanceId === c.instanceId;
+            return (
+              <div
+                key={c.instanceId}
+                className={`relative transition-transform duration-150 hover:z-30 hover:-translate-y-4 ${selected ? 'z-20 -translate-y-3' : ''}`}
+                style={{ marginLeft: i === 0 ? 0 : overlap, zIndex: selected ? 25 : undefined }}
+              >
+                <div style={{ zoom: HAND_ZOOM }}>
+                  <CardView
+                    card={def}
+                    size="hand"
+                    effectiveCost={getCardCost(game, c.cardId)}
+                    attunementUnmet={!meetsAttunement(me, def)}
+                    playable={playable && selection.kind !== 'kindle'}
+                    selected={selected}
+                    kindleHighlight={selection.kind === 'kindle'}
+                    onClick={() => clickHandCard(c)}
+                    {...hoverHandlers({ kind: 'hand', instanceId: c.instanceId })}
+                  />
+                </div>
+              </div>
+            );
+          })}
+          {me.hand.length === 0 && <span className="pb-12 font-lore text-[14px] text-[#6f6656] italic">Your hand is empty.</span>}
+        </div>
+      </footer>
+
+      {/* ============================ Overlays */}
+      {pileTab && (
+        <PileViewer
+          game={game}
+          warden={warden}
+          tab={pileTab}
+          setTab={setPileTab}
+          onClose={() => setPileTab(null)}
+          onInspect={(cardId) => setHover(cardId ? { kind: 'card', cardId } : null)}
+        />
+      )}
+      {game.phase === 'mulligan' && <MulliganOverlay hand={me.hand} warden={warden} onConfirm={confirmMulligan} />}
+      {game.phase === 'gameover' && showSummary && (
+        <MatchSummaryModal
+          warden={warden}
+          won={game.winner === ME}
+          playerRadiance={me.radiance}
+          aiRadiance={foe.radiance}
+          stats={{ ...stats, turns: Math.max(stats.turns, game.turnNumber) }}
+          nextWarden={nextWarden}
+          onRematch={onRematch}
+          onNextWarden={nextWarden ? () => onNextWarden(nextWarden.id) : undefined}
+          onExit={onExit}
+        />
+      )}
+    </div>
+  );
+}
+
+export default BattlefieldScreen;

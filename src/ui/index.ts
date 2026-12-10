@@ -1,4 +1,4 @@
-// Public API of the Cinderloom UI layer (hub, draft, workshop, shared components).
+// Public API of the Cinderloom UI layer (hub, draft, workshop, battlefield, shared components).
 export { CardView, cardKeywords, glossaryTermsFor, type CardViewProps, type CardViewSize } from './components/CardView';
 export { OrderPill, type OrderPillProps } from './components/OrderPill';
 export { RulesModal, type RulesModalProps } from './RulesModal';
@@ -19,3 +19,36 @@ export {
   type MatchRecord,
   type LastSelection,
 } from './storage';
+export { BattlefieldScreen, type BattlefieldScreenProps } from './battle/BattlefieldScreen';
+export { SundialWidget, DIAL_RULES, DIAL_COLOR, type SundialWidgetProps } from './battle/SundialWidget';
+export {
+  UnitTile,
+  CalloutTag,
+  previewStrike,
+  previewVolley,
+  zenithBonus,
+  type UnitTileProps,
+  type UnitTargetKind,
+  type UnitCallout,
+  type CombatPreview,
+} from './battle/UnitTile';
+export { MulliganOverlay, type MulliganOverlayProps } from './battle/MulliganOverlay';
+export { MatchSummaryModal, type MatchSummaryModalProps } from './battle/MatchSummaryModal';
+export {
+  describeEvents,
+  accumulateStats,
+  emptyStats,
+  totalRadiance,
+  indexInstances,
+  posLabel,
+  DIAL_LABEL,
+  type ChronicleEntry,
+  type ChronicleTone,
+  type ChronicleBatch,
+  type Callout,
+  type UnitCalloutTone,
+  type EnemyReveal,
+  type MatchStats,
+  type RadianceBreakdown,
+  type DescribeOptions,
+} from './battle/chronicle';
