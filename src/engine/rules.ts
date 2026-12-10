@@ -1,0 +1,677 @@
+// Cinderloom rules: game creation, legality, and pure state transitions.
+//
+// Purity: `applyAction` never mutates its input. It deep-clones the state into
+// a private draft, resolves the action against the draft, and returns the new
+// state plus the ordered list of events. All randomness comes from the seeded
+// mulberry32 state stored in `GameState.rngState`.
+//
+// Turn 1 rule: the starting player (index 0) skips the turn-start draw on the
+// very first turn of the game, so they begin Turn 1 with 4 cards (after
+// mulligan). Player 2 keeps their starting `surgeLoom = 1` untouched until
+// their own first turn, where it converts into +1 currentLoom (2 Loom total)
+// and they draw normally (5 → 6 cards).
+
+import { getCard, hasCard } from './cards';
+import {
+  clearTempBuffs,
+  dealDamage,
+  drawCards,
+  findUnit,
+  gainRadiance,
+  getEffectivePower,
+  hasKeyword,
+  healUnit,
+  isOver,
+  isUnitReady,
+  listUnits,
+  opponentOf,
+  relocateUnit,
+  turnDial,
+  unitsAtShrine,
+} from './effects';
+import { normalizeSeed, shuffleInPlace } from './rng';
+import {
+  ADJACENT_SHRINES,
+  ATTUNED_ORDERS,
+  MAX_LOOM_CAP,
+  OPENING_HAND,
+  SHRINES,
+  SLOTS,
+  type ActionResult,
+  type AttunedOrder,
+  type Board,
+  type CardDef,
+  type CardInstance,
+  type EffectContext,
+  type GameAction,
+  type GameState,
+  type PlayerIndex,
+  type PlayerState,
+  type ShrineId,
+  type SlotId,
+  type SpellTarget,
+  type UnitState,
+} from './types';
+
+export class IllegalActionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'IllegalActionError';
+  }
+}
+
+// ---------------------------------------------------------------- creation
+
+export interface CreateGameOptions {
+  seed: number;
+  decks: [string[], string[]];
+  playerNames?: [string, string];
+}
+
+const emptyBoard = (): Board => ({
+  verdant: { vanguard: null, sanctum: null },
+  crown: { vanguard: null, sanctum: null },
+  cinder: { vanguard: null, sanctum: null },
+});
+
+const emptyAttunement = (): Record<AttunedOrder, number> => ({ pyrebound: 0, tideglass: 0, thornward: 0, gildspire: 0 });
+
+function makeContext(state: GameState): EffectContext {
+  return { state, events: [], getCard };
+}
+
+/**
+ * Create a new game in the `mulligan` phase. Decks are shuffled with the seed;
+ * player 0 draws 4 cards, player 1 draws 5 and starts with 1 surgeLoom.
+ * Deck legality is not enforced here (see validateDeck) so tests and
+ * puzzles may use arbitrary lists; unknown card ids throw.
+ */
+export function createGame(opts: CreateGameOptions): GameState {
+  const names = opts.playerNames ?? ['Player 1', 'Player 2'];
+  const state: GameState = {
+    phase: 'mulligan',
+    players: [makePlayer(0, names[0]), makePlayer(1, names[1])],
+    activePlayer: 0,
+    turnNumber: 0,
+    roundNumber: 0,
+    dial: 'dawn',
+    seed: opts.seed,
+    rngState: normalizeSeed(opts.seed),
+    nextInstanceId: 1,
+    winner: null,
+  };
+  for (const p of [0, 1] as const) {
+    const player = state.players[p];
+    for (const cardId of opts.decks[p]) {
+      if (!hasCard(cardId)) throw new Error(`Unknown card id in deck: ${cardId}`);
+      player.deck.push({ instanceId: `c${state.nextInstanceId++}`, cardId, owner: p });
+    }
+    shuffleInPlace(state, player.deck);
+  }
+  const ctx = makeContext(state);
+  drawCards(ctx, 0, OPENING_HAND[0]);
+  drawCards(ctx, 1, OPENING_HAND[1]);
+  state.players[1].surgeLoom = 1;
+  return state;
+}
+
+function makePlayer(index: PlayerIndex, name: string): PlayerState {
+  return {
+    index,
+    name,
+    deck: [],
+    hand: [],
+    discard: [],
+    kindlePile: [],
+    board: emptyBoard(),
+    radiance: 0,
+    maxLoom: 1,
+    currentLoom: 1,
+    surgeLoom: 0,
+    hasKindledThisTurn: false,
+    attunement: emptyAttunement(),
+    mulliganDone: false,
+  };
+}
+
+/** Build a fresh unit from its card definition (used on deploy; exported for tooling/tests). */
+export function createUnitState(def: CardDef, owner: PlayerIndex, instanceId: string, shrine: ShrineId, slot: SlotId): UnitState {
+  if (def.type !== 'unit') throw new Error(`${def.id} is not a unit`);
+  return {
+    instanceId,
+    cardId: def.id,
+    owner,
+    shrine,
+    slot,
+    power: def.power ?? 0,
+    maxVitality: Math.max(1, def.vitality ?? 1),
+    vitality: Math.max(1, def.vitality ?? 1),
+    armor: def.armor ?? 0,
+    keywords: [...(def.keywords ?? [])],
+    tempPower: 0,
+    tempVitality: 0,
+    tempArmor: 0,
+    actedThisTurn: false,
+    summonedThisTurn: true,
+    frozen: 0,
+  };
+}
+
+// ---------------------------------------------------------------- queries
+
+export function getCardCost(state: GameState, cardId: string): number {
+  const def = getCard(cardId);
+  if (def.type === 'spell' && state.dial === 'eclipse') return Math.max(1, def.cost - 1);
+  return def.cost;
+}
+
+/** Attunement check. Unbound cards check the player's total attunement across all Orders. */
+export function meetsAttunement(player: PlayerState, def: CardDef): boolean {
+  if (def.attunementReq <= 0) return true;
+  if (def.order === 'unbound') {
+    const total = ATTUNED_ORDERS.reduce((sum, o) => sum + player.attunement[o], 0);
+    return total >= def.attunementReq;
+  }
+  return player.attunement[def.order] >= def.attunementReq;
+}
+
+function handCard(state: GameState, cardInstanceId: string): CardInstance | undefined {
+  return state.players[state.activePlayer].hand.find((c) => c.instanceId === cardInstanceId);
+}
+
+/**
+ * Valid targets for a card in the active player's hand. Units: pass the
+ * Shrine they would be deployed to (needed for "at this Shrine" effects).
+ */
+export function getValidTargets(state: GameState, cardInstanceId: string, shrine?: ShrineId): SpellTarget[] {
+  const card = handCard(state, cardInstanceId);
+  if (!card) return [];
+  const def = getCard(card.cardId);
+  const spec = def.target;
+  if (!spec) return [];
+  if (spec.kind === 'shrine') return SHRINES.map((s) => ({ kind: 'shrine', shrine: s }));
+  const me = state.activePlayer;
+  const sides: PlayerIndex[] = spec.side === 'enemy' ? [opponentOf(me)] : spec.side === 'friendly' ? [me] : [me, opponentOf(me)];
+  const out: SpellTarget[] = [];
+  for (const side of sides) {
+    for (const u of listUnits(state, side)) {
+      if (spec.slot && u.slot !== spec.slot) continue;
+      if (spec.sameShrine && u.shrine !== shrine) continue;
+      if (spec.excludeStalwart && u.owner !== me && hasKeyword(u, 'stalwart')) continue;
+      if (spec.maxCost !== undefined && getCard(u.cardId).cost > spec.maxCost) continue;
+      if (spec.requireEmptySanctum && state.players[u.owner].board[u.shrine].sanctum) continue;
+      out.push({ kind: 'unit', unitId: u.instanceId });
+    }
+  }
+  return out;
+}
+
+const sameTarget = (a: SpellTarget, b: SpellTarget): boolean =>
+  a.kind === 'unit' ? b.kind === 'unit' && a.unitId === b.unitId : b.kind === 'shrine' && a.shrine === b.shrine;
+
+/** The unit a Vanguard must Strike: the enemy Vanguard at its Shrine, else the enemy Sanctum unit. */
+export function getStrikeTarget(state: GameState, attacker: UnitState): UnitState | null {
+  const foe = state.players[opponentOf(attacker.owner)].board[attacker.shrine];
+  return foe.vanguard ?? foe.sanctum ?? null;
+}
+
+/** Radiance a Claim by this unit would currently grant (0 if Claim is not allowed). */
+export function getClaimValue(state: GameState, unit: UnitState): number {
+  const foe = state.players[opponentOf(unit.owner)].board[unit.shrine];
+  if (unit.slot !== 'vanguard' || foe.vanguard) return 0;
+  let amount = foe.sanctum ? 1 : 2;
+  if (state.dial === 'eclipse') amount += 1;
+  return amount;
+}
+
+export function getShrinePower(state: GameState, player: PlayerIndex, shrine: ShrineId): number {
+  return unitsAtShrine(state, player, shrine).reduce((sum, u) => sum + getEffectivePower(u), 0);
+}
+
+export function canPlayCard(state: GameState, cardInstanceId: string): boolean {
+  return getLegalActions(state).some(
+    (a) => (a.type === 'play_unit' || a.type === 'play_spell') && a.cardInstanceId === cardInstanceId,
+  );
+}
+
+// ---------------------------------------------------------------- validation
+
+/** Returns null when the action is legal, otherwise a human-readable reason. */
+export function validateAction(state: GameState, action: GameAction): string | null {
+  if (state.phase === 'gameover') return 'The game is over.';
+  if (action.type === 'mulligan') {
+    if (state.phase !== 'mulligan') return 'Mulligan is only allowed during the mulligan phase.';
+    const p = state.players[action.playerIndex];
+    if (!p) return 'Invalid player.';
+    if (p.mulliganDone) return 'This player has already mulliganed.';
+    const ids = new Set(action.cardInstanceIds);
+    if (ids.size !== action.cardInstanceIds.length) return 'Duplicate cards in mulligan.';
+    for (const id of ids) if (!p.hand.some((c) => c.instanceId === id)) return `Card ${id} is not in hand.`;
+    return null;
+  }
+  if (state.phase !== 'playing') return 'Actions are only allowed during play.';
+  const me = state.activePlayer;
+  const player = state.players[me];
+
+  switch (action.type) {
+    case 'end_turn':
+      return null;
+    case 'kindle': {
+      if (player.hasKindledThisTurn) return 'Already Kindled this turn.';
+      if (!handCard(state, action.cardInstanceId)) return 'Card is not in hand.';
+      return null;
+    }
+    case 'play_unit':
+    case 'play_spell': {
+      const card = handCard(state, action.cardInstanceId);
+      if (!card) return 'Card is not in hand.';
+      const def = getCard(card.cardId);
+      if (action.type === 'play_unit' && def.type !== 'unit') return 'Card is not a unit.';
+      if (action.type === 'play_spell' && def.type !== 'spell') return 'Card is not a spell.';
+      if (getCardCost(state, card.cardId) > player.currentLoom) return 'Not enough Loom.';
+      if (!meetsAttunement(player, def)) return 'Attunement requirement not met.';
+      if (action.type === 'play_unit') {
+        if (!SHRINES.includes(action.shrine) || !SLOTS.includes(action.slot)) return 'Invalid slot.';
+        if (player.board[action.shrine][action.slot]) return 'Slot is occupied.';
+        const targets = getValidTargets(state, card.instanceId, action.shrine);
+        if (action.targetId !== undefined) {
+          if (!targets.some((t) => t.kind === 'unit' && t.unitId === action.targetId)) return 'Invalid deploy target.';
+        } else if (targets.length > 0) {
+          return 'A deploy target is required.';
+        }
+        return null;
+      }
+      if (def.target) {
+        if (!action.target) return 'A target is required.';
+        const targets = getValidTargets(state, card.instanceId);
+        if (!targets.some((t) => sameTarget(t, action.target!))) return 'Invalid spell target.';
+      } else if (action.target) {
+        return 'This spell takes no target.';
+      }
+      return null;
+    }
+    case 'strike':
+    case 'volley':
+    case 'claim':
+    case 'channel':
+    case 'march': {
+      const u = findUnit(state, action.unitId);
+      if (!u || u.owner !== me) return 'Not a friendly unit.';
+      if (!isUnitReady(u)) return 'Unit is not ready.';
+      if (action.type === 'strike') {
+        if (u.slot !== 'vanguard') return 'Only Vanguards can Strike.';
+        const t = getStrikeTarget(state, u);
+        if (!t) return 'No enemy at this Shrine to Strike.';
+        if (t.instanceId !== action.targetUnitId) return 'Must Strike the enemy Vanguard if present, otherwise the enemy Sanctum.';
+        return null;
+      }
+      if (action.type === 'volley') {
+        if (!hasKeyword(u, 'volley')) return 'Unit lacks Volley.';
+        const t = findUnit(state, action.targetUnitId);
+        if (!t || t.owner === me || t.shrine !== u.shrine) return 'Volley target must be an enemy unit at the same Shrine.';
+        return null;
+      }
+      if (action.type === 'claim') {
+        if (u.slot !== 'vanguard') return 'Only Vanguards can Claim.';
+        if (getClaimValue(state, u) <= 0) return 'Cannot Claim while an enemy Vanguard holds this Shrine.';
+        return null;
+      }
+      if (action.type === 'channel') {
+        return u.slot === 'sanctum' ? null : 'Only Sanctum units can Channel.';
+      }
+      // march
+      if (!SHRINES.includes(action.destShrine) || !SLOTS.includes(action.destSlot)) return 'Invalid destination.';
+      if (player.board[action.destShrine][action.destSlot]) return 'Destination is occupied.';
+      const sameShrineSwap = action.destShrine === u.shrine && action.destSlot !== u.slot;
+      const adjacent = ADJACENT_SHRINES[u.shrine].includes(action.destShrine);
+      if (!sameShrineSwap && !adjacent) return 'March must swap rows or move to an adjacent Shrine.';
+      return null;
+    }
+    default:
+      return 'Unknown action.';
+  }
+}
+
+export function isLegalAction(state: GameState, action: GameAction): boolean {
+  return validateAction(state, action) === null;
+}
+
+/** Enumerate every legal action for the current decision point. */
+export function getLegalActions(state: GameState): GameAction[] {
+  const out: GameAction[] = [];
+  const push = (a: GameAction) => {
+    if (validateAction(state, a) === null) out.push(a);
+  };
+  if (state.phase === 'gameover') return out;
+  if (state.phase === 'mulligan') {
+    // Enumerating every subset is combinatorial; expose keep-all and per-card swaps.
+    for (const p of [0, 1] as const) {
+      const pl = state.players[p];
+      if (pl.mulliganDone) continue;
+      push({ type: 'mulligan', playerIndex: p, cardInstanceIds: [] });
+      push({ type: 'mulligan', playerIndex: p, cardInstanceIds: pl.hand.map((c) => c.instanceId) });
+      for (const c of pl.hand) push({ type: 'mulligan', playerIndex: p, cardInstanceIds: [c.instanceId] });
+    }
+    return out;
+  }
+  const me = state.activePlayer;
+  const player = state.players[me];
+  for (const c of player.hand) {
+    push({ type: 'kindle', cardInstanceId: c.instanceId });
+    const def = getCard(c.cardId);
+    if (getCardCost(state, c.cardId) > player.currentLoom || !meetsAttunement(player, def)) continue;
+    if (def.type === 'unit') {
+      for (const shrine of SHRINES) {
+        for (const slot of SLOTS) {
+          if (player.board[shrine][slot]) continue;
+          const targets = def.target ? getValidTargets(state, c.instanceId, shrine) : [];
+          if (targets.length === 0) push({ type: 'play_unit', cardInstanceId: c.instanceId, shrine, slot });
+          for (const t of targets) {
+            if (t.kind === 'unit') push({ type: 'play_unit', cardInstanceId: c.instanceId, shrine, slot, targetId: t.unitId });
+          }
+        }
+      }
+    } else if (def.target) {
+      for (const t of getValidTargets(state, c.instanceId)) push({ type: 'play_spell', cardInstanceId: c.instanceId, target: t });
+    } else {
+      push({ type: 'play_spell', cardInstanceId: c.instanceId });
+    }
+  }
+  for (const u of listUnits(state, me)) {
+    if (!isUnitReady(u)) continue;
+    const strikeTarget = getStrikeTarget(state, u);
+    if (strikeTarget) push({ type: 'strike', unitId: u.instanceId, targetUnitId: strikeTarget.instanceId });
+    if (hasKeyword(u, 'volley')) {
+      for (const t of unitsAtShrine(state, opponentOf(me), u.shrine)) push({ type: 'volley', unitId: u.instanceId, targetUnitId: t.instanceId });
+    }
+    push({ type: 'claim', unitId: u.instanceId });
+    push({ type: 'channel', unitId: u.instanceId });
+    for (const shrine of SHRINES) for (const slot of SLOTS) push({ type: 'march', unitId: u.instanceId, destShrine: shrine, destSlot: slot });
+  }
+  out.push({ type: 'end_turn' });
+  return out;
+}
+
+// ---------------------------------------------------------------- transitions
+
+export function applyAction(state: GameState, action: GameAction): ActionResult {
+  const reason = validateAction(state, action);
+  if (reason) throw new IllegalActionError(`${action.type}: ${reason}`);
+  const draft: GameState = structuredClone(state);
+  const ctx = makeContext(draft);
+  resolve(ctx, action);
+  return { state: draft, events: ctx.events };
+}
+
+/** Like applyAction but returns null instead of throwing on illegal actions. */
+export function tryApplyAction(state: GameState, action: GameAction): ActionResult | null {
+  return isLegalAction(state, action) ? applyAction(state, action) : null;
+}
+
+function resolve(ctx: EffectContext, action: GameAction): void {
+  const s = ctx.state;
+  switch (action.type) {
+    case 'mulligan':
+      return resolveMulligan(ctx, action.playerIndex, action.cardInstanceIds);
+    case 'kindle':
+      return resolveKindle(ctx, action.cardInstanceId);
+    case 'play_unit':
+      return resolvePlayUnit(ctx, action.cardInstanceId, action.shrine, action.slot, action.targetId);
+    case 'play_spell':
+      return resolvePlaySpell(ctx, action.cardInstanceId, action.target);
+    case 'strike':
+      return resolveStrike(ctx, action.unitId, action.targetUnitId);
+    case 'volley': {
+      const u = findUnit(s, action.unitId)!;
+      u.actedThisTurn = true;
+      const damage = getEffectivePower(u);
+      ctx.events.push({ type: 'VOLLEY_FIRED', unitId: u.instanceId, targetId: action.targetUnitId, damage });
+      dealDamage(ctx, action.targetUnitId, damage);
+      return;
+    }
+    case 'claim':
+      return resolveClaim(ctx, action.unitId);
+    case 'channel':
+      return resolveChannel(ctx, action.unitId);
+    case 'march': {
+      const u = findUnit(s, action.unitId)!;
+      const from = { shrine: u.shrine, slot: u.slot };
+      relocateUnit(s, u, action.destShrine, action.destSlot);
+      u.actedThisTurn = true;
+      ctx.events.push({ type: 'UNIT_MARCHED', unitId: u.instanceId, from, to: { shrine: action.destShrine, slot: action.destSlot } });
+      return;
+    }
+    case 'end_turn':
+      return resolveEndTurn(ctx);
+  }
+}
+
+function resolveMulligan(ctx: EffectContext, playerIndex: PlayerIndex, ids: string[]): void {
+  const s = ctx.state;
+  const p = s.players[playerIndex];
+  const chosen = new Set(ids);
+  const returned = p.hand.filter((c) => chosen.has(c.instanceId));
+  p.hand = p.hand.filter((c) => !chosen.has(c.instanceId));
+  p.deck.push(...returned);
+  shuffleInPlace(s, p.deck);
+  drawCards(ctx, playerIndex, returned.length);
+  p.mulliganDone = true;
+  ctx.events.push({ type: 'MULLIGAN', player: playerIndex, count: returned.length });
+  if (s.players[0].mulliganDone && s.players[1].mulliganDone) {
+    s.phase = 'playing';
+    ctx.events.push({ type: 'PHASE_CHANGED', phase: 'playing' });
+    startTurn(ctx, 0);
+  }
+}
+
+function resolveKindle(ctx: EffectContext, cardInstanceId: string): void {
+  const s = ctx.state;
+  const me = s.activePlayer;
+  const p = s.players[me];
+  const idx = p.hand.findIndex((c) => c.instanceId === cardInstanceId);
+  const [card] = p.hand.splice(idx, 1);
+  const def = getCard(card!.cardId);
+  p.kindlePile.push(card!);
+  p.hasKindledThisTurn = true;
+  if (p.maxLoom < MAX_LOOM_CAP) p.maxLoom += 1;
+  p.currentLoom += 1;
+  ctx.events.push({ type: 'CARD_KINDLED', player: me, instanceId: card!.instanceId, cardId: def.id, maxLoom: p.maxLoom, currentLoom: p.currentLoom });
+  if (def.order !== 'unbound') {
+    p.attunement[def.order] += 1;
+    ctx.events.push({ type: 'ATTUNEMENT_GAINED', player: me, order: def.order, total: p.attunement[def.order] });
+  }
+  ctx.events.push({ type: 'KINDLE_ECHO', player: me, cardId: def.id });
+  def.effects.kindleEcho(ctx, { player: me });
+}
+
+function spendForCard(ctx: EffectContext, cardInstanceId: string): CardDef {
+  const s = ctx.state;
+  const me = s.activePlayer;
+  const p = s.players[me];
+  const idx = p.hand.findIndex((c) => c.instanceId === cardInstanceId);
+  const card = p.hand[idx]!;
+  const cost = getCardCost(s, card.cardId);
+  p.hand.splice(idx, 1);
+  p.currentLoom -= cost;
+  ctx.events.push({ type: 'LOOM_SPENT', player: me, amount: cost });
+  return getCard(card.cardId);
+}
+
+function resolvePlayUnit(ctx: EffectContext, cardInstanceId: string, shrine: ShrineId, slot: SlotId, targetId?: string): void {
+  const s = ctx.state;
+  const me = s.activePlayer;
+  const def = spendForCard(ctx, cardInstanceId);
+  const unit = createUnitState(def, me, cardInstanceId, shrine, slot);
+  s.players[me].board[shrine][slot] = unit;
+  ctx.events.push({ type: 'UNIT_DEPLOYED', player: me, unitId: unit.instanceId, cardId: def.id, shrine, slot });
+  def.effects.deploy?.(ctx, {
+    player: me,
+    selfId: unit.instanceId,
+    shrine,
+    slot,
+    target: targetId ? { kind: 'unit', unitId: targetId } : undefined,
+  });
+}
+
+function resolvePlaySpell(ctx: EffectContext, cardInstanceId: string, target?: SpellTarget): void {
+  const s = ctx.state;
+  const me = s.activePlayer;
+  const def = spendForCard(ctx, cardInstanceId);
+  s.players[me].discard.push({ instanceId: cardInstanceId, cardId: def.id, owner: me });
+  ctx.events.push({ type: 'SPELL_CAST', player: me, instanceId: cardInstanceId, cardId: def.id, target });
+  def.effects.spell?.(ctx, { player: me, target });
+  for (const u of listUnits(s, me)) {
+    if (isOver(s)) return;
+    const fx = getCard(u.cardId).effects.friendlySpell;
+    if (fx && findUnit(s, u.instanceId)) fx(ctx, { player: me, selfId: u.instanceId, shrine: u.shrine, slot: u.slot });
+  }
+}
+
+function resolveStrike(ctx: EffectContext, unitId: string, targetUnitId: string): void {
+  const s = ctx.state;
+  const attacker = findUnit(s, unitId)!;
+  const defender = findUnit(s, targetUnitId)!;
+  attacker.actedThisTurn = true;
+  const zenithBonus = s.dial === 'zenith' && attacker.owner === s.activePlayer ? 1 : 0;
+  const attackerDamage = getEffectivePower(attacker) + zenithBonus;
+  const defenderDamage = getEffectivePower(defender);
+  const quickblade = hasKeyword(attacker, 'quickblade');
+  ctx.events.push({ type: 'COMBAT_STRIKE', attackerId: unitId, defenderId: targetUnitId, attackerDamage, defenderDamage, quickblade });
+  dealDamage(ctx, targetUnitId, attackerDamage);
+  if (quickblade && !findUnit(s, targetUnitId)) return;
+  if (isOver(s)) return;
+  dealDamage(ctx, unitId, defenderDamage);
+}
+
+function resolveClaim(ctx: EffectContext, unitId: string): void {
+  const s = ctx.state;
+  const u = findUnit(s, unitId)!;
+  const amount = getClaimValue(s, u);
+  u.actedThisTurn = true;
+  ctx.events.push({ type: 'SHRINE_CLAIMED', player: u.owner, unitId, shrine: u.shrine, amount });
+  gainRadiance(ctx, u.owner, amount, 'claim');
+  const fx = getCard(u.cardId).effects.claim;
+  if (fx && !isOver(s)) fx(ctx, { player: u.owner, selfId: u.instanceId, shrine: u.shrine, slot: u.slot });
+}
+
+function resolveChannel(ctx: EffectContext, unitId: string): void {
+  const s = ctx.state;
+  const u = findUnit(s, unitId)!;
+  u.actedThisTurn = true;
+  const custom = getCard(u.cardId).effects.channel;
+  ctx.events.push({ type: 'UNIT_CHANNELED', unitId, custom: !!custom });
+  if (custom) {
+    custom(ctx, { player: u.owner, selfId: u.instanceId, shrine: u.shrine, slot: u.slot });
+    return;
+  }
+  // Baseline Channel.
+  const front = s.players[u.owner].board[u.shrine].vanguard;
+  if (front) {
+    front.tempPower += 1;
+    front.tempVitality += 1;
+    front.vitality += 1;
+    ctx.events.push({ type: 'UNIT_BUFFED', unitId: front.instanceId, power: 1, vitality: 1, armor: 0, temporary: true });
+  } else {
+    healUnit(ctx, u.instanceId, 1);
+    u.tempPower += 1;
+    ctx.events.push({ type: 'UNIT_BUFFED', unitId: u.instanceId, power: 1, vitality: 0, armor: 0, temporary: true });
+  }
+}
+
+// ---------------------------------------------------------------- turn structure
+
+function startTurn(ctx: EffectContext, player: PlayerIndex): void {
+  const s = ctx.state;
+  s.activePlayer = player;
+  s.turnNumber += 1;
+  s.roundNumber = Math.ceil(s.turnNumber / 2);
+  if (player === 0 && s.roundNumber > 1) turnDial(ctx);
+  if (isOver(s)) return;
+
+  const p = s.players[player];
+  p.currentLoom = p.maxLoom + p.surgeLoom;
+  p.surgeLoom = 0;
+  p.hasKindledThisTurn = false;
+
+  // The starting player skips the draw on the very first turn of the game.
+  if (s.turnNumber > 1) drawCards(ctx, player, 1);
+  if (isOver(s)) return;
+
+  for (const u of listUnits(s, player)) {
+    u.summonedThisTurn = false;
+    if (u.frozen > 0) {
+      u.frozen -= 1;
+      u.actedThisTurn = true;
+    } else {
+      u.actedThisTurn = false;
+    }
+  }
+
+  for (const u of listUnits(s, player)) {
+    if (isOver(s)) return;
+    const fx = getCard(u.cardId).effects.turnStart;
+    if (fx && findUnit(s, u.instanceId)) fx(ctx, { player, selfId: u.instanceId, shrine: u.shrine, slot: u.slot });
+  }
+  if (isOver(s)) return;
+  ctx.events.push({ type: 'TURN_STARTED', player, turnNumber: s.turnNumber, roundNumber: s.roundNumber, dial: s.dial });
+}
+
+function resolveEndTurn(ctx: EffectContext): void {
+  const s = ctx.state;
+  const me = s.activePlayer;
+  const foe = opponentOf(me);
+
+  // 1. Dawn blessing on the active player's Sanctum units.
+  if (s.dial === 'dawn') {
+    const blessed = listUnits(s, me).filter((u) => u.slot === 'sanctum');
+    if (blessed.length > 0) {
+      ctx.events.push({ type: 'DAWN_BLESSING', player: me, unitIds: blessed.map((u) => u.instanceId) });
+      for (const u of blessed) {
+        u.maxVitality += 1;
+        healUnit(ctx, u.instanceId, 1);
+      }
+    }
+  }
+
+  // 2. Shrine control (evaluated for all Shrines before any blessing resolves).
+  const controlled = SHRINES.filter((shrine) => getShrinePower(s, me, shrine) > getShrinePower(s, foe, shrine));
+  const powers = new Map(SHRINES.map((sh) => [sh, [getShrinePower(s, me, sh), getShrinePower(s, foe, sh)] as const]));
+  for (const shrine of controlled) {
+    if (isOver(s)) return;
+    const [power, enemyPower] = powers.get(shrine)!;
+    ctx.events.push({ type: 'SHRINE_SCORED', player: me, shrine, power, enemyPower });
+    gainRadiance(ctx, me, 1, 'shrine');
+    if (isOver(s)) return;
+    ctx.events.push({ type: 'SHRINE_BLESSING', player: me, shrine });
+    applyShrineBlessing(ctx, me, shrine);
+  }
+  if (controlled.length === SHRINES.length && !isOver(s)) {
+    ctx.events.push({ type: 'TRIAD_CONVERGENCE', player: me });
+    gainRadiance(ctx, me, 1, 'triad');
+  }
+  if (isOver(s)) return;
+
+  // 3. Expire temporary buffs.
+  clearTempBuffs(s);
+
+  // 4. Victory check (radiance gains already end the game immediately).
+  if (isOver(s)) return;
+
+  // 5. Next player's turn.
+  ctx.events.push({ type: 'TURN_ENDED', player: me });
+  startTurn(ctx, foe);
+}
+
+function applyShrineBlessing(ctx: EffectContext, player: PlayerIndex, shrine: ShrineId): void {
+  const s = ctx.state;
+  if (shrine === 'verdant') {
+    for (const u of unitsAtShrine(s, player, 'verdant')) healUnit(ctx, u.instanceId, 1);
+  } else if (shrine === 'crown') {
+    s.players[player].surgeLoom += 1;
+    ctx.events.push({ type: 'SURGE_GAINED', player, amount: 1 });
+  } else {
+    const foe = s.players[opponentOf(player)].board;
+    const target = foe.crown.vanguard ?? foe.crown.sanctum ?? foe.cinder.vanguard ?? foe.cinder.sanctum;
+    if (target) dealDamage(ctx, target.instanceId, 1);
+  }
+}
