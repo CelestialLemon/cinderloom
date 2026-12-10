@@ -11,8 +11,9 @@ import {
   ORDER_META,
   OrderEmblemSvg,
 } from '../../art';
+import { FlameIcon } from './UiIcons';
 
-export type CardViewSize = 'compact' | 'hand' | 'library' | 'inspector';
+export type CardViewSize = 'compact' | 'hand' | 'library' | 'draft' | 'inspector';
 
 export interface CardViewProps {
   card: CardDef;
@@ -26,6 +27,8 @@ export interface CardViewProps {
   disabled?: boolean;
   /** Small badge such as `1/2` copy counts. */
   countBadge?: string;
+  /** Max width (px) for the fluid sizes: `inspector` (default 280) and `draft` (default 176). */
+  maxWidth?: number;
   className?: string;
   onClick?: (e: MouseEvent<HTMLDivElement>) => void;
   onMouseEnter?: (e: MouseEvent<HTMLDivElement>) => void;
@@ -180,19 +183,23 @@ function TypePhasePill({ card, small }: { card: CardDef; small?: boolean }) {
   );
 }
 
-function KindleStrip({ text, small, label = true }: { text: string; small?: boolean; label?: boolean }) {
+function KindleStrip({ text, small, label = true, clamp }: { text: string; small?: boolean; label?: boolean; clamp?: boolean }) {
   return (
     <div
       className={`relative rounded-md border border-orange-400/40 ${small ? 'px-1.5 py-1' : 'px-2 py-1.5'}`}
       style={{ background: 'linear-gradient(180deg, rgba(234,88,12,0.28), rgba(124,45,18,0.35))' }}
+      title={`Kindle Echo: ${text}`}
     >
       {label && (
         <div className={`flex items-center gap-1 font-display font-bold tracking-wider text-orange-300 uppercase ${small ? 'text-[7.5px]' : 'text-[9px]'}`}>
-          <span aria-hidden>🔥</span>
+          <FlameIcon className={small ? 'h-2.5 w-2.5' : 'h-3 w-3'} />
           <span>Kindle Echo</span>
         </div>
       )}
-      <p className={`leading-snug text-orange-50/95 ${small ? 'text-[8.5px]' : 'text-[11px]'}`}>{text}</p>
+      <p className={`leading-snug text-orange-50/95 ${small ? 'text-[8.5px]' : 'text-[11px]'} ${clamp ? 'line-clamp-2' : ''}`}>
+        {!label && <FlameIcon className="mr-0.5 h-2.5 w-2.5 text-orange-300" />}
+        {text}
+      </p>
     </div>
   );
 }
@@ -230,13 +237,19 @@ function Frame({
   props,
   width,
   height,
+  maxWidth,
+  flexFluid,
   radius,
   children,
   interactive,
 }: {
   props: CardViewProps;
-  width?: number;
+  width?: number | string;
   height?: number;
+  /** Fluid frames take `width: 100%` capped at this many px. */
+  maxWidth?: number;
+  /** Share a flex row with siblings (draft pedestals) instead of keeping a fixed width. */
+  flexFluid?: boolean;
   radius: number;
   children: ReactNode;
   interactive: boolean;
@@ -262,8 +275,8 @@ function Frame({
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       onContextMenu={onContextMenu}
-      className={`relative shrink-0 select-none ${interactive ? 'cursor-pointer transition-transform duration-150 hover:-translate-y-1' : ''} ${stateClasses(props)} ${className}`}
-      style={{ width, height, borderRadius: radius, padding: card.rarity === 'mythic' ? 2.5 : 2, background: RARITY_FRAME[card.rarity] }}
+      className={`relative select-none ${flexFluid ? 'min-w-0 flex-1' : 'shrink-0'} ${interactive ? 'cursor-pointer transition-transform duration-150 hover:-translate-y-1' : ''} ${stateClasses(props)} ${className}`}
+      style={{ width, height, maxWidth, borderRadius: radius, padding: card.rarity === 'mythic' ? 2.5 : 2, background: RARITY_FRAME[card.rarity] }}
     >
       <div
         className="relative flex h-full w-full flex-col overflow-hidden"
@@ -342,26 +355,31 @@ function CompactCard(props: CardViewProps): ReactElement {
   );
 }
 
+/** Battle-hand card: native 128×172 (no CSS zoom) with legible name, ability and Echo. */
 function HandCard(props: CardViewProps): ReactElement {
   const { card, effectiveCost = card.cost, attunementUnmet, countBadge } = props;
   const isUnit = card.type === 'unit';
+  // Cinzel is wide: names past ~15 characters wrap to two lines instead of truncating.
+  const longName = card.name.length > 15;
   return (
-    <Frame props={props} width={140} height={202} radius={11} interactive={!!props.onClick && !props.disabled}>
+    <Frame props={props} width={128} height={172} radius={10} interactive={!!props.onClick && !props.disabled}>
       {countBadge && <CountBadge text={countBadge} />}
       {/* Art */}
-      <div className="relative h-[78px] shrink-0 overflow-hidden border-b border-black/70">
+      <div className="relative h-[60px] shrink-0 overflow-hidden border-b border-black/70">
         <CardArtSvg card={card} className="h-full w-full" />
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[#0f0d13]/80" />
       </div>
-      <div className="absolute top-1 left-1 z-10 flex flex-col items-center gap-1">
-        <LoomMedallion cost={effectiveCost} base={card.cost} sizePx={28} />
-        <AttunementPips card={card} unmet={attunementUnmet} pip={6} />
+      <div className="absolute top-1 left-1 z-10 flex flex-col items-center gap-[3px]">
+        <LoomMedallion cost={effectiveCost} base={card.cost} sizePx={26} />
+        <AttunementPips card={card} unmet={attunementUnmet} pip={5} />
       </div>
-      <OrderEmblemSvg order={card.order} className="absolute top-1 right-1 z-10 h-5 w-5 drop-shadow" />
+      <OrderEmblemSvg order={card.order} className="absolute top-1 right-1 z-10 h-[18px] w-[18px] drop-shadow" />
       {/* Name + type */}
-      <div className="-mt-3 flex flex-col items-center gap-0.5 px-1.5">
+      <div className="-mt-2.5 flex flex-col items-center gap-[2px] px-1">
         <div
-          className="relative z-10 w-full truncate rounded border border-[rgba(201,162,75,0.4)] bg-[#120f16]/95 px-1 py-0.5 text-center font-display text-[10.5px] leading-tight font-bold text-[#f8eed8]"
+          className={`relative z-10 w-full rounded border border-[rgba(201,162,75,0.4)] bg-[#120f16]/95 px-1 py-[1px] text-center font-display font-bold text-[#f8eed8] ${
+            longName ? 'line-clamp-2 text-[10px] leading-[1.12] break-words' : 'truncate text-[11px] leading-tight'
+          }`}
           title={card.name}
         >
           {card.name}
@@ -369,21 +387,23 @@ function HandCard(props: CardViewProps): ReactElement {
         <TypePhasePill card={card} small />
       </div>
       {/* Ability */}
-      <div className="flex min-h-0 flex-1 flex-col gap-1 px-1.5 pt-1 pb-1">
-        <p className="line-clamp-3 text-center text-[9px] leading-snug text-[#e9dfca]">{card.abilityText}</p>
+      <div className="flex min-h-0 flex-1 flex-col gap-1 px-1.5 pt-[3px] pb-1">
+        <p className={`text-center text-[9.5px] leading-[1.25] text-[#ece2cc] ${longName ? 'line-clamp-2' : 'line-clamp-3'}`} title={card.abilityText}>
+          {card.abilityText}
+        </p>
         <div className="mt-auto">
-          <KindleStrip text={card.kindleText} small label={false} />
+          <KindleStrip text={card.kindleText} small label={false} clamp />
         </div>
       </div>
       {/* Stats */}
       {isUnit && (
         <>
-          <div className="absolute top-[50px] left-1.5 z-10">
-            <StatGem value={card.power ?? 0} kind="power" sizePx={19} />
+          <div className="absolute top-[38px] left-1.5 z-10">
+            <StatGem value={card.power ?? 0} kind="power" sizePx={18} />
           </div>
-          <div className="absolute top-[46px] right-1 z-10 flex items-center gap-0.5">
-            {(card.armor ?? 0) > 0 && <StatGem value={card.armor!} kind="armor" sizePx={17} />}
-            <StatGem value={card.vitality ?? 0} kind="vitality" sizePx={23} />
+          <div className="absolute top-[35px] right-1 z-10 flex items-center gap-0.5">
+            {(card.armor ?? 0) > 0 && <StatGem value={card.armor!} kind="armor" sizePx={16} />}
+            <StatGem value={card.vitality ?? 0} kind="vitality" sizePx={22} />
           </div>
         </>
       )}
@@ -442,19 +462,76 @@ function LibraryCard(props: CardViewProps): ReactElement {
   );
 }
 
+/**
+ * Draft pedestal card: fluid width (up to `maxWidth`, default 176px) so three
+ * pedestals of two cards fit side-by-side from 1280px up. Height follows the
+ * content; sibling cards in a flex row stretch to match.
+ */
+function DraftCard(props: CardViewProps): ReactElement {
+  const { card, effectiveCost = card.cost, attunementUnmet, countBadge, maxWidth = 176 } = props;
+  const isUnit = card.type === 'unit';
+  return (
+    <Frame props={props} maxWidth={maxWidth} flexFluid radius={12} interactive={!!props.onClick && !props.disabled}>
+      {countBadge && <CountBadge text={countBadge} />}
+      <div className="relative aspect-[184/96] shrink-0 overflow-hidden border-b border-black/70">
+        <CardArtSvg card={card} className="h-full w-full" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-[#0f0d13]/85" />
+        {isUnit && (
+          <>
+            <div className="absolute bottom-4 left-2 z-10">
+              <StatGem value={card.power ?? 0} kind="power" sizePx={21} />
+            </div>
+            <div className="absolute right-1.5 bottom-3.5 z-10 flex items-center gap-1">
+              {(card.armor ?? 0) > 0 && <StatGem value={card.armor!} kind="armor" sizePx={18} />}
+              <StatGem value={card.vitality ?? 0} kind="vitality" sizePx={25} />
+            </div>
+          </>
+        )}
+      </div>
+      <div className="absolute top-1.5 left-1.5 z-10 flex flex-col items-center gap-1">
+        <LoomMedallion cost={effectiveCost} base={card.cost} sizePx={30} />
+        <AttunementPips card={card} unmet={attunementUnmet} pip={6} />
+      </div>
+      {!countBadge && <OrderEmblemSvg order={card.order} className="absolute top-1.5 right-1.5 z-10 h-6 w-6 drop-shadow" />}
+      <div className="-mt-3 flex flex-col items-center gap-1 px-1.5">
+        <div
+          className="relative z-10 line-clamp-2 w-full rounded-md border border-[rgba(201,162,75,0.45)] bg-[#120f16]/95 px-1 py-0.5 text-center font-display text-[11.5px] leading-[1.15] font-bold break-words text-[#f8eed8] shadow"
+          title={card.name}
+        >
+          {card.name}
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-1">
+          <TypePhasePill card={card} small />
+          <span className="font-display text-[8px] font-bold tracking-widest uppercase" style={{ color: RARITY_TEXT[card.rarity] }}>
+            {RARITY_LABEL[card.rarity]}
+          </span>
+        </div>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-1 px-1.5 pt-1 pb-1.5">
+        <KeywordBadges card={card} small />
+        <p className="text-[10px] leading-snug text-[#ece2cc]">{card.abilityText}</p>
+        <div className="mt-auto pt-0.5">
+          <KindleStrip text={card.kindleText} small />
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
 function InspectorCard(props: CardViewProps): ReactElement {
-  const { card, effectiveCost = card.cost, attunementUnmet } = props;
+  const { card, effectiveCost = card.cost, attunementUnmet, maxWidth = 280 } = props;
   const meta = ORDER_META[card.order];
   const isUnit = card.type === 'unit';
   const terms = glossaryTermsFor(card);
+  const narrow = maxWidth < 260;
   return (
-    <Frame props={props} width={280} radius={16} interactive={false}>
-      <div className="relative h-[150px] shrink-0 overflow-hidden border-b border-black/70">
+    <Frame props={props} width="100%" maxWidth={maxWidth} radius={narrow ? 14 : 16} interactive={false}>
+      <div className="relative aspect-[280/150] shrink-0 overflow-hidden border-b border-black/70">
         <CardArtSvg card={card} className="h-full w-full" />
         <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-[#0f0d13]" />
         <div className="absolute top-2 left-2 flex items-center gap-2">
-          <LoomMedallion cost={effectiveCost} base={card.cost} sizePx={38} />
-          <AttunementPips card={card} unmet={attunementUnmet} pip={8} />
+          <LoomMedallion cost={effectiveCost} base={card.cost} sizePx={narrow ? 32 : 38} />
+          <AttunementPips card={card} unmet={attunementUnmet} pip={narrow ? 7 : 8} />
         </div>
         <OrderEmblemSvg order={card.order} className="absolute top-2 right-2 h-8 w-8 drop-shadow-lg" />
         {isUnit && (
@@ -465,9 +542,9 @@ function InspectorCard(props: CardViewProps): ReactElement {
           </div>
         )}
       </div>
-      <div className="flex flex-col gap-2.5 p-3">
+      <div className={`flex flex-col ${narrow ? 'gap-2 p-2.5' : 'gap-2.5 p-3'}`}>
         <div>
-          <h3 className="font-display text-lg leading-tight font-bold text-[#fbf3e0]">{card.name}</h3>
+          <h3 className={`font-display leading-tight font-bold text-[#fbf3e0] ${narrow ? 'text-[15px]' : 'text-lg'}`}>{card.name}</h3>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             <TypePhasePill card={card} />
             <span className="font-display text-[10px] font-bold tracking-widest uppercase" style={{ color: RARITY_TEXT[card.rarity] }}>
@@ -486,10 +563,10 @@ function InspectorCard(props: CardViewProps): ReactElement {
         <KeywordBadges card={card} />
         <div className="rounded-md border border-[rgba(201,162,75,0.25)] bg-black/35 px-2.5 py-2">
           <div className="mb-0.5 font-display text-[9px] font-bold tracking-widest text-amber-200/80 uppercase">{isUnit ? 'Ability' : 'Spell'}</div>
-          <p className="text-[12.5px] leading-snug text-[#f1e7d2]">{card.abilityText}</p>
+          <p className={`leading-snug text-[#f1e7d2] ${narrow ? 'text-[11.5px]' : 'text-[12.5px]'}`}>{card.abilityText}</p>
         </div>
         <KindleStrip text={card.kindleText} />
-        {card.flavorText && <p className="font-lore text-[14px] leading-snug text-[#c9bca2] italic">“{card.flavorText}”</p>}
+        {card.flavorText && <p className={`font-lore leading-snug text-[#c9bca2] italic ${narrow ? 'text-[13px]' : 'text-[14px]'}`}>“{card.flavorText}”</p>}
         {terms.length > 0 && (
           <div className="flex flex-col gap-1 border-t border-[rgba(201,162,75,0.18)] pt-2">
             {terms.map(([term, def]) => (
@@ -511,6 +588,8 @@ export function CardView(props: CardViewProps): ReactElement {
       return <CompactCard {...props} />;
     case 'library':
       return <LibraryCard {...props} />;
+    case 'draft':
+      return <DraftCard {...props} />;
     case 'inspector':
       return <InspectorCard {...props} />;
     default:

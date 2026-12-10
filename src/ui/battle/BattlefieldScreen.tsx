@@ -37,9 +37,10 @@ import {
   type UnitState,
   type Warden,
 } from '../../engine';
-import { LoomIconSvg, ORDER_META, OrderEmblemSvg, RadianceIconSvg, SHRINE_COLORS, ShrineCrestSvg, WardenPortraitSvg, DialPhaseIconSvg } from '../../art';
+import { CardArtSvg, LoomIconSvg, ORDER_META, OrderEmblemSvg, RadianceIconSvg, SHRINE_COLORS, ShrineCrestSvg, WardenPortraitSvg, DialPhaseIconSvg } from '../../art';
 import { playEventsAudio, soundEngine } from '../../audio';
 import { CardView } from '../components/CardView';
+import { BowIcon, FlameIcon, HeartIcon, PlayIcon, SearchIcon, ShieldIcon, SoundMutedIcon, SoundOnIcon, SparkIcon, SwordIcon } from '../components/UiIcons';
 import { TIER_META } from '../hub/TitleHub';
 import { makeId, type MatchRecord } from '../storage';
 import {
@@ -88,7 +89,6 @@ const AI_DELAY: Readonly<Record<1 | 2, number>> = { 1: 550, 2: 220 };
 /** Safety valve: force the AI to end its turn after this many actions. */
 const AI_STEP_LIMIT = 60;
 const CALLOUT_MS = 1700;
-const HAND_ZOOM = 0.74;
 
 const BLESSINGS: Readonly<Record<ShrineId, { label: string; tip: string; color: string }>> = {
   verdant: { label: 'Mend', tip: 'Blessing — Mend: when you score this Shrine, heal your units here by 1.', color: '#bef264' },
@@ -132,7 +132,7 @@ function RadianceBar({ value, tone, callouts, compact }: { value: number; tone: 
             }`}
             style={{ animationDelay: `${i * 140}ms` }}
           >
-            +{c.amount} ✦
+            +{c.amount} <SparkIcon className="h-3 w-3" />
           </span>
         ) : null,
       )}
@@ -284,6 +284,64 @@ const TONE_CLASS: Readonly<Record<ChronicleEntry['tone'], string>> = {
   death: 'text-rose-300',
   victory: 'text-amber-300 font-bold',
 };
+
+/** Rich two-line preview of the Warden's latest card (never truncates long names). */
+function RevealCard({ cardId, onClick, onMouseEnter, onMouseLeave }: { cardId: string; onClick: () => void; onMouseEnter: () => void; onMouseLeave: () => void }) {
+  const def = getCard(cardId);
+  const meta = ORDER_META[def.order];
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      aria-label={`Inspect ${def.name}`}
+      title={`${def.name} — ${def.abilityText}`}
+      className="group relative flex w-full flex-col overflow-hidden rounded-lg border text-left transition-colors hover:border-amber-300/70"
+      style={{ borderColor: def.rarity === 'mythic' ? '#c9a24b' : 'rgba(201,162,75,0.3)', background: `linear-gradient(180deg, ${meta.primary}30, #120f16 70%)` }}
+      data-testid="enemy-reveal-card"
+    >
+      <div className="relative h-[34px] w-full overflow-hidden">
+        <CardArtSvg card={def} className="h-full w-full opacity-80 transition-transform duration-300 group-hover:scale-105" />
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent to-[#120f16]" />
+        <OrderEmblemSvg order={def.order} className="absolute top-1 right-1 h-5 w-5 drop-shadow" />
+      </div>
+      <div className="relative -mt-3 flex items-start gap-1.5 px-1.5 pb-1.5">
+        <span
+          className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border font-display text-[11.5px] font-bold text-[#fff8e6]"
+          style={{ background: 'radial-gradient(circle at 35% 30%, #5eead4 0%, #0f766e 55%, #062a2a 100%)', borderColor: '#c9a24b', textShadow: '0 1px 2px rgba(0,0,0,0.8)' }}
+          title={`Loom cost ${def.cost}`}
+        >
+          {def.cost}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-[3px]">
+          <span className="line-clamp-2 font-display text-[11.5px] leading-[1.2] font-bold break-words text-[#fbf3e0]">{def.name}</span>
+          {def.type === 'unit' ? (
+            <span className="flex items-center gap-1.5 font-display text-[10.5px] font-bold">
+              <span className="inline-flex items-center gap-0.5 text-orange-300" title="Power">
+                <SwordIcon className="h-3 w-3" />
+                {def.power ?? 0}
+              </span>
+              <span className="inline-flex items-center gap-0.5 text-green-300" title="Vitality">
+                <HeartIcon className="h-3 w-3" />
+                {def.vitality ?? 0}
+              </span>
+              {(def.armor ?? 0) > 0 && (
+                <span className="inline-flex items-center gap-0.5 text-slate-200" title="Armor">
+                  <ShieldIcon className="h-3 w-3" />
+                  {def.armor}
+                </span>
+              )}
+              <span className="ml-auto text-[9px] tracking-wider text-[#8a7f6c] uppercase">Unit</span>
+            </span>
+          ) : (
+            <span className="text-[9px] font-semibold tracking-wider text-sky-300/90 uppercase">Spell · {meta.name}</span>
+          )}
+        </div>
+      </div>
+    </button>
+  );
+}
 
 function Chronicle({ entries, grow }: { entries: ChronicleEntry[]; grow: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -833,7 +891,9 @@ export function BattlefieldScreen({
     if (selection.kind === 'kindle') {
       return (
         <>
-          <span className="text-[12px] text-orange-200">🔥 Kindle mode — click any card in your hand to Kindle it (+1 Loom, +1 Attunement, Echo).</span>
+          <span className="text-[12px] text-orange-200">
+            <FlameIcon className="mr-1 h-3.5 w-3.5 text-orange-300" />
+            Kindle mode — click any card in your hand to Kindle it (+1 Loom, +1 Attunement, Echo).</span>
           {cancelBtn}
         </>
       );
@@ -868,7 +928,8 @@ export function BattlefieldScreen({
           )}
           {canKindleSel && (
             <ActionButton tone="ember" onClick={() => dispatch({ type: 'kindle', cardInstanceId: selHand.instanceId })} title={`Kindle Echo: ${selHandDef.kindleText}`}>
-              🔥 Kindle (+1 Loom &amp; Echo): {selHandDef.kindleText}
+              <FlameIcon className="mr-1 h-3.5 w-3.5" />
+              Kindle (+1 Loom &amp; Echo): {selHandDef.kindleText}
             </ActionButton>
           )}
           {cancelBtn}
@@ -889,26 +950,33 @@ export function BattlefieldScreen({
                 onClick={() => setSelection({ kind: 'unit', unitId: selUnit.instanceId, mode: 'strike' })}
                 className={`px-2.5 py-1 text-[11.5px] font-semibold ${unitMode === 'strike' ? 'bg-rose-600 text-white' : 'bg-black/40 text-rose-200 hover:bg-black/60'}`}
               >
-                ⚔ Strike
+                <SwordIcon className="mr-1 h-3.5 w-3.5" />
+                Strike
               </button>
               <button
                 type="button"
                 onClick={() => setSelection({ kind: 'unit', unitId: selUnit.instanceId, mode: 'volley' })}
                 className={`px-2.5 py-1 text-[11.5px] font-semibold ${unitMode === 'volley' ? 'bg-cyan-600 text-white' : 'bg-black/40 text-cyan-200 hover:bg-black/60'}`}
               >
-                ➶ Volley
+                <BowIcon className="mr-1 h-3.5 w-3.5" />
+                Volley
               </button>
             </div>
           ) : strikeAction && strikeTarget ? (
             <ActionButton tone="crimson" onClick={() => dispatch(strikeAction)} title={previewStrike(game, selUnit, strikeTarget).text}>
-              ⚔ Strike {getCard(strikeTarget.cardId).name}
+              <SwordIcon className="mr-1 h-3.5 w-3.5" />
+              Strike {getCard(strikeTarget.cardId).name}
             </ActionButton>
           ) : volleyActions.length > 0 ? (
-            <span className="text-[11px] text-cyan-200">➶ Volley: click a glowing enemy</span>
+            <span className="text-[11px] text-cyan-200">
+              <BowIcon className="mr-1 h-3.5 w-3.5" />
+              Volley: click a glowing enemy
+            </span>
           ) : null}
           {claimAction && (
             <ActionButton tone="ember" onClick={() => dispatch(claimAction)} title="Claim this unguarded Shrine for Radiance">
-              ✦ Claim (+{claimValue} Rad)
+              <SparkIcon className="mr-1 h-3.5 w-3.5" />
+              Claim (+{claimValue} Rad)
             </ActionButton>
           )}
           {channelAction && (
@@ -930,7 +998,7 @@ export function BattlefieldScreen({
 
   // ------------------------------------------------ hand
   const handCount = me.hand.length;
-  const overlap = handCount > 5 ? -Math.min(46, (handCount - 5) * 12) : 6;
+  const overlap = handCount > 5 ? -Math.min(64, (handCount - 5) * 16) : 6;
 
   const tier = TIER_META[warden.tier];
 
@@ -969,7 +1037,7 @@ export function BattlefieldScreen({
             }}
             title={muted ? 'Unmute sound' : 'Mute sound'}
           >
-            {muted ? '🔇' : '🔊'}
+            {muted ? <SoundMutedIcon className="h-4 w-4" /> : <SoundOnIcon className="h-4 w-4" />}
           </IconButton>
           <IconButton onClick={onOpenRules} title="Field Guide (rules)">
             ?
@@ -1014,17 +1082,19 @@ export function BattlefieldScreen({
             <span className="font-display text-[9.5px] font-bold tracking-widest text-rose-200/80 uppercase">Enemy Reveal</span>
             {reveal ? (
               <div key={reveal.id} className="flex animate-pop-in flex-col gap-1">
-                <span className="text-[10px] text-[#b5a890]">
-                  {reveal.action === 'kindled' ? '🔥 Kindled' : '▶ Played'} · Turn {reveal.turn}
+                <span className="flex items-center gap-1 text-[10px] text-[#b5a890]">
+                  {reveal.action === 'kindled' ? <FlameIcon className="h-3 w-3 text-orange-300" /> : <PlayIcon className="h-2.5 w-2.5 text-rose-200" />}
+                  {reveal.action === 'kindled' ? 'Kindled' : 'Played'} · Turn {reveal.turn}
                 </span>
-                <CardView card={getCard(reveal.cardId)} size="compact" {...hoverHandlers({ kind: 'card', cardId: reveal.cardId })} onClick={() => setPinned({ kind: 'card', cardId: reveal.cardId })} />
+                <RevealCard cardId={reveal.cardId} {...hoverHandlers({ kind: 'card', cardId: reveal.cardId })} onClick={() => setPinned({ kind: 'card', cardId: reveal.cardId })} />
               </div>
             ) : (
               <span className="font-lore text-[12px] text-[#6f6656] italic">No cards revealed yet.</span>
             )}
           </div>
-          <button type="button" onClick={() => setPileTab('foeKindle')} className="btn-brass rounded-lg px-2 py-1 text-[11px] font-semibold">
-            🔍 Kindle / Discard Peek
+          <button type="button" onClick={() => setPileTab('foeKindle')} className="btn-brass inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold">
+            <SearchIcon className="h-3.5 w-3.5" />
+            Kindle / Discard Peek
           </button>
         </aside>
 
@@ -1070,11 +1140,20 @@ export function BattlefieldScreen({
                   <span className={`rounded px-1.5 font-bold ${inspectUnit.owner === ME ? 'bg-amber-500/20 text-amber-100' : 'bg-rose-500/20 text-rose-100'}`}>
                     {inspectUnit.owner === ME ? 'Yours' : warden.name}
                   </span>
-                  <span className="rounded bg-orange-500/20 px-1.5 text-orange-100">⚔ {getEffectivePower(inspectUnit)}</span>
-                  <span className={`rounded px-1.5 ${inspectUnit.vitality < getEffectiveMaxVitality(inspectUnit) ? 'bg-rose-500/25 text-rose-100' : 'bg-emerald-500/20 text-emerald-100'}`}>
-                    ♥ {inspectUnit.vitality}/{getEffectiveMaxVitality(inspectUnit)}
+                  <span className="inline-flex items-center gap-0.5 rounded bg-orange-500/20 px-1.5 text-orange-100" title="Power">
+                    <SwordIcon className="h-3 w-3" />
+                    {getEffectivePower(inspectUnit)}
                   </span>
-                  {getEffectiveArmor(inspectUnit) > 0 && <span className="rounded bg-slate-500/30 px-1.5 text-slate-100">⛨ {getEffectiveArmor(inspectUnit)}</span>}
+                  <span title="Vitality" className={`inline-flex items-center rounded px-1.5 ${inspectUnit.vitality < getEffectiveMaxVitality(inspectUnit) ? 'bg-rose-500/25 text-rose-100' : 'bg-emerald-500/20 text-emerald-100'}`}>
+                    <HeartIcon className="mr-0.5 h-3 w-3" />
+                    {inspectUnit.vitality}/{getEffectiveMaxVitality(inspectUnit)}
+                  </span>
+                  {getEffectiveArmor(inspectUnit) > 0 && (
+                    <span className="inline-flex items-center gap-0.5 rounded bg-slate-500/30 px-1.5 text-slate-100" title="Armor">
+                      <ShieldIcon className="h-3 w-3" />
+                      {getEffectiveArmor(inspectUnit)}
+                    </span>
+                  )}
                   {hasKeyword(inspectUnit, 'aegis') && <span className="rounded bg-sky-500/25 px-1.5 text-sky-100">Aegis</span>}
                   {inspectUnit.frozen > 0 && <span className="rounded bg-cyan-400/25 px-1.5 text-cyan-100">Frozen</span>}
                   {inspectUnit.owner === game.activePlayer && (
@@ -1087,10 +1166,11 @@ export function BattlefieldScreen({
                   </span>
                 </div>
               )}
-              <div style={{ zoom: 0.82 }}>
+              <div className="flex justify-center" data-testid="battle-inspector">
                 <CardView
                   card={inspectDef}
                   size="inspector"
+                  maxWidth={232}
                   effectiveCost={getCardCost(game, inspectDef.id)}
                   attunementUnmet={inspect?.kind === 'hand' ? !meetsAttunement(me, inspectDef) : undefined}
                 />
@@ -1108,7 +1188,7 @@ export function BattlefieldScreen({
 
       {/* ============================ Player dock */}
       <footer className="relative z-10 flex shrink-0 flex-col border-t border-[rgba(201,162,75,0.3)] bg-gradient-to-b from-[#16121b] to-[#0d0b10]">
-        <div className="flex h-[46px] items-center gap-3 px-3">
+        <div className="relative z-10 flex h-[44px] items-center gap-3 px-3" data-testid="player-status-bar">
           <div className={`h-9 w-9 shrink-0 overflow-hidden rounded-full border-2 ${myTurn ? 'border-amber-300 shadow-[0_0_12px_rgba(252,211,77,0.7)]' : 'border-amber-200/30'}`}>
             <WardenPortraitSvg warden="player" className="h-full w-full" />
           </div>
@@ -1128,7 +1208,8 @@ export function BattlefieldScreen({
             }`}
             title="Kindle a card from hand: +1 max Loom, +1 Attunement in its Order, and trigger its Kindle Echo. Once per turn."
           >
-            🔥 {me.hasKindledThisTurn ? 'Kindled ✓' : selection.kind === 'kindle' ? 'Pick a card…' : 'Kindle'}
+            <FlameIcon className="mr-1 h-3.5 w-3.5" />
+            {me.hasKindledThisTurn ? 'Kindled ✓' : selection.kind === 'kindle' ? 'Pick a card…' : 'Kindle'}
           </button>
           <div className="flex items-center gap-1">
             <PileCount label="Deck" value={me.deck.length} />
@@ -1147,7 +1228,8 @@ export function BattlefieldScreen({
             {hints.length > 0 && <span className="absolute -top-1 -right-1 h-3 w-3 animate-pulse rounded-full border border-amber-100 bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.9)]" />}
           </button>
         </div>
-        <div className="flex h-[156px] items-end justify-center px-3 pb-1.5">
+        {/* Hand dock: 12px of headroom above the 172px cards absorbs the hover/select lift (8px + 4px), so a lifted card never covers the status bar. */}
+        <div className="flex h-[188px] items-end justify-center px-3 pt-3 pb-1" data-testid="hand-dock">
           {me.hand.map((c, i) => {
             const def = getCard(c.cardId);
             const playable = myTurn && legal.some((a) => (a.type === 'play_unit' || a.type === 'play_spell') && a.cardInstanceId === c.instanceId);
@@ -1155,11 +1237,10 @@ export function BattlefieldScreen({
             return (
               <div
                 key={c.instanceId}
-                className={`relative transition-transform duration-150 hover:z-30 hover:-translate-y-4 ${selected ? 'z-20 -translate-y-3' : ''}`}
+                className={`relative transition-transform duration-150 hover:z-30 hover:-translate-y-2 ${selected ? 'z-20 -translate-y-2' : ''}`}
                 style={{ marginLeft: i === 0 ? 0 : overlap, zIndex: selected ? 25 : undefined }}
               >
-                <div style={{ zoom: HAND_ZOOM }}>
-                  <CardView
+                <CardView
                     card={def}
                     size="hand"
                     effectiveCost={getCardCost(game, c.cardId)}
@@ -1170,7 +1251,6 @@ export function BattlefieldScreen({
                     onClick={() => clickHandCard(c)}
                     {...hoverHandlers({ kind: 'hand', instanceId: c.instanceId })}
                   />
-                </div>
               </div>
             );
           })}

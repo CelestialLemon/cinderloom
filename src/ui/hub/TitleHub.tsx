@@ -5,6 +5,7 @@ import { CARDS, DECK_SIZE, DRAFT_ROUNDS, RADIANCE_TO_WIN, STARTER_DECKS, WARDENS
 import { LoomIconSvg, ORDER_META, OrderEmblemSvg, RadianceIconSvg, WardenPortraitSvg } from '../../art';
 import { soundEngine } from '../../audio';
 import { OrderPill } from '../components/OrderPill';
+import { CrownIcon, ScrollIcon, SoundLowIcon, SoundMutedIcon, SoundOnIcon, SwordIcon } from '../components/UiIcons';
 import { loadLastSelection, saveLastSelection, type CustomDeck, type MatchRecord } from '../storage';
 
 export interface TitleHubProps {
@@ -44,13 +45,11 @@ function deckOrders(cards: readonly string[]): Order[] {
 function CrownBadge({ className = '' }: { className?: string }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border border-amber-200/80 px-2 py-0.5 font-display text-[10px] font-bold tracking-wider text-[#2a1a04] uppercase shadow-[0_0_14px_-2px_rgba(252,211,77,0.8)] ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full border border-amber-200/80 px-1.5 py-[1px] font-display text-[9px] font-bold tracking-wider text-[#2a1a04] uppercase shadow-[0_0_14px_-2px_rgba(252,211,77,0.8)] ${className}`}
       style={{ background: 'linear-gradient(180deg,#fff1c7,#e8c97a 45%,#a8822f)' }}
       title="You have vanquished this Warden"
     >
-      <svg viewBox="0 0 20 14" className="h-3 w-3.5" fill="currentColor" aria-hidden>
-        <path d="M1 12 L2.5 3 L6.5 7 L10 1 L13.5 7 L17.5 3 L19 12 Z" />
-      </svg>
+      <CrownIcon className="h-3 w-3" />
       Vanquished
     </span>
   );
@@ -76,7 +75,7 @@ function AudioControls() {
         aria-label={muted ? 'Unmute sound' : 'Mute sound'}
         title={muted ? 'Unmute sound' : 'Mute sound'}
       >
-        {muted ? '🔇' : volume < 0.4 ? '🔈' : '🔊'}
+        {muted ? <SoundMutedIcon className="h-4 w-4" /> : volume < 0.4 ? <SoundLowIcon className="h-4 w-4" /> : <SoundOnIcon className="h-4 w-4" />}
       </button>
       <input
         type="range"
@@ -107,46 +106,47 @@ function WardenCard({ warden, selected, defeated, onSelect }: { warden: Warden; 
     <button
       type="button"
       onClick={onSelect}
-      className={`group relative flex shrink-0 items-stretch gap-3 overflow-hidden rounded-xl border p-2.5 text-left transition-all duration-150 ${
+      className={`group relative flex w-full min-w-0 shrink-0 items-center gap-3 overflow-hidden rounded-xl border px-2.5 py-2 text-left transition-all duration-150 ${
         selected
           ? 'border-amber-300/90 bg-gradient-to-r from-amber-500/18 to-transparent shadow-[0_0_24px_-6px_rgba(232,201,122,0.8)]'
           : 'border-[rgba(201,162,75,0.2)] bg-black/25 hover:border-[rgba(201,162,75,0.5)] hover:bg-black/40'
       }`}
       aria-pressed={selected}
     >
-      <div className={`relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border ${selected ? 'border-amber-200/80' : 'border-white/10'}`}>
+      <div className={`relative h-[52px] w-[52px] shrink-0 overflow-hidden rounded-lg border ${selected ? 'border-amber-200/80' : 'border-white/10'}`}>
         <WardenPortraitSvg warden={warden.id} className="h-full w-full" />
         {defeated && (
-          <span className="absolute -top-0.5 left-1/2 -translate-x-1/2 text-[15px] drop-shadow-[0_0_6px_rgba(252,211,77,0.9)]" aria-hidden>
-            👑
+          <span className="absolute top-0.5 left-1/2 -translate-x-1/2 text-amber-300 drop-shadow-[0_0_6px_rgba(252,211,77,0.9)]" aria-hidden>
+            <CrownIcon className="h-3.5 w-3.5" />
           </span>
         )}
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-display text-[15px] leading-tight font-bold text-[#fbf3e0]">{warden.name}</span>
-          {defeated && <CrownBadge />}
-        </div>
-        <div className="font-lore text-[13px] leading-tight text-[#b5a890] italic">{warden.title}</div>
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate font-display text-[14.5px] leading-tight font-bold text-[#fbf3e0]">{warden.name}</span>
+          {defeated && <CrownBadge className="shrink-0" />}
+          <span className="flex-1" />
           <span
-            className="rounded-full border px-2 py-0.5 font-display text-[10px] font-bold tracking-wider uppercase"
+            className="shrink-0 rounded-full border px-1.5 py-[1px] font-display text-[9.5px] font-bold tracking-wider uppercase"
             style={{ color: tier.color, background: tier.bg, borderColor: `${tier.color}55` }}
           >
             {tier.label}
           </span>
-          <span className="flex gap-0.5" aria-label={`Difficulty ${warden.difficulty} of 4`}>
+          <span className="flex shrink-0 gap-0.5" aria-label={`Difficulty ${warden.difficulty} of 4`}>
             {[1, 2, 3, 4].map((i) => (
-              <span key={i} className={`h-1.5 w-3 rounded-full ${i <= warden.difficulty ? 'bg-amber-400' : 'bg-white/10'}`} />
+              <span key={i} className={`h-1.5 w-2.5 rounded-full ${i <= warden.difficulty ? 'bg-amber-400' : 'bg-white/10'}`} />
             ))}
           </span>
-          <span className="flex gap-0.5">
+          <span className="flex shrink-0 gap-0.5">
             {warden.orders.map((o) => (
               <OrderEmblemSvg key={o} order={o} className="h-4 w-4" />
             ))}
           </span>
         </div>
-        <p className="line-clamp-2 font-lore text-[13px] leading-snug text-[#cfc3aa] italic">“{warden.quotes.greeting}”</p>
+        <div className="truncate font-lore text-[12.5px] leading-tight text-[#b5a890] italic">{warden.title}</div>
+        <p className="truncate font-lore text-[12.5px] leading-snug text-[#cfc3aa] italic" title={warden.quotes.greeting}>
+          “{warden.quotes.greeting}”
+        </p>
       </div>
     </button>
   );
@@ -235,16 +235,16 @@ export function TitleHub({
   const shown = deckTab === 'curated' ? starterChoices : customChoices;
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col gap-6 px-4 py-5 sm:px-6 lg:py-8">
+    <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 lg:py-4">
       {/* Header */}
-      <header className="flex flex-wrap items-center justify-between gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="relative flex h-14 w-14 items-center justify-center rounded-full border border-amber-300/50 bg-gradient-to-b from-[#2a1d0e] to-[#0f0d13] shadow-[0_0_30px_-6px_rgba(249,115,22,0.7)]">
-            <RadianceIconSvg className="h-8 w-8 animate-float text-amber-300" />
+          <div className="relative flex h-12 w-12 items-center justify-center rounded-full border border-amber-300/50 bg-gradient-to-b from-[#2a1d0e] to-[#0f0d13] shadow-[0_0_30px_-6px_rgba(249,115,22,0.7)]">
+            <RadianceIconSvg className="h-7 w-7 animate-float text-amber-300" />
           </div>
           <div>
             <h1 className="font-display text-3xl leading-none font-bold tracking-[0.18em] text-gilded sm:text-4xl">CINDERLOOM</h1>
-            <p className="mt-1 font-lore text-[15px] text-[#b5a890] italic">Kindle the Loom. Turn the Sundial. Claim the Shrines.</p>
+            <p className="mt-0.5 font-lore text-[14px] text-[#b5a890] italic">Kindle the Loom. Turn the Sundial. Claim the Shrines.</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -252,7 +252,7 @@ export function TitleHub({
             className="flex items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-500/10 px-3 py-1.5 font-display text-[12px] font-semibold text-amber-100"
             title={`${wins} victories recorded`}
           >
-            <span aria-hidden>👑</span>
+            <CrownIcon className="h-3.5 w-3.5 text-amber-300" />
             {vanquished} / {WARDENS.length} Wardens Vanquished
           </span>
           <AudioControls />
@@ -264,7 +264,10 @@ export function TitleHub({
             }}
             className="btn-brass rounded-full px-4 py-1.5 font-display text-[13px] font-semibold"
           >
-            📜 Field Guide
+            <span className="inline-flex items-center gap-1.5">
+              <ScrollIcon className="h-4 w-4" />
+              Field Guide
+            </span>
           </button>
         </div>
       </header>
@@ -274,16 +277,16 @@ export function TitleHub({
       {/* Quick Battle arena */}
       <section className="panel-brass relative animate-rise-in overflow-hidden rounded-2xl">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_60%_70%_at_50%_0%,rgba(249,115,22,0.12),transparent_70%)]" />
-        <div className="relative flex flex-wrap items-baseline justify-between gap-2 border-b border-[rgba(201,162,75,0.2)] px-5 py-3">
+        <div className="relative flex flex-wrap items-baseline justify-between gap-2 border-b border-[rgba(201,162,75,0.2)] px-5 py-2">
           <h2 className="font-display text-lg font-bold tracking-widest text-[#fbf3e0] uppercase">Quick Battle</h2>
           <p className="text-[12.5px] text-[#a89d86]">
             Pick a deck, pick a Warden — first to <span className="font-semibold text-amber-200">{RADIANCE_TO_WIN} Radiance</span> wins.
           </p>
         </div>
-        <div className="relative grid gap-5 p-4 sm:p-5 lg:grid-cols-2">
+        <div className="relative grid gap-5 px-4 py-3 sm:px-5 lg:grid-cols-2">
           {/* Decks */}
-          <div className="flex min-w-0 flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex h-[26px] items-center justify-between gap-2">
               <h3 className="font-display text-[13px] font-bold tracking-widest text-amber-200/90 uppercase">1 · Choose Your Deck</h3>
               <div className="flex gap-1">
                 {(['curated', 'saved'] as const).map((t) => (
@@ -302,7 +305,8 @@ export function TitleHub({
                 ))}
               </div>
             </div>
-            <div className="flex max-h-[420px] flex-col gap-2 overflow-y-auto pr-1">
+            <div className="relative min-h-0 flex-1">
+            <div className="flex max-h-[360px] flex-col gap-1.5 overflow-y-auto pr-1 lg:absolute lg:inset-0 lg:max-h-none" data-testid="hub-deck-list">
               {shown.length === 0 && (
                 <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-[rgba(201,162,75,0.3)] p-6 text-center">
                   <p className="font-lore text-[15px] text-[#b5a890] italic">No saved decks yet.</p>
@@ -335,7 +339,7 @@ export function TitleHub({
                         setDeckId(d.id);
                       }
                     }}
-                    className={`group relative flex shrink-0 cursor-pointer items-center gap-3 overflow-hidden rounded-xl border p-2.5 transition-all duration-150 ${
+                    className={`group relative flex shrink-0 cursor-pointer items-center gap-3 overflow-hidden rounded-xl border px-2.5 py-2 transition-all duration-150 ${
                       sel
                         ? 'border-amber-300/90 shadow-[0_0_24px_-6px_rgba(232,201,122,0.8)]'
                         : 'border-[rgba(201,162,75,0.2)] hover:border-[rgba(201,162,75,0.5)]'
@@ -344,18 +348,20 @@ export function TitleHub({
                   >
                     <div className="flex shrink-0 -space-x-3">
                       {(d.orders.length > 0 ? d.orders : (['unbound'] as Order[])).map((o) => (
-                        <OrderEmblemSvg key={o} order={o} className="h-11 w-11 drop-shadow-md" />
+                        <OrderEmblemSvg key={o} order={o} className="h-10 w-10 drop-shadow-md" />
                       ))}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-display text-[15px] font-bold text-[#fbf3e0]">{d.name}</span>
+                        <span className="font-display text-[14.5px] font-bold text-[#fbf3e0]">{d.name}</span>
                         {d.orders.map((o) => (
                           <OrderPill key={o} order={o} size="xs" />
                         ))}
                         {!d.valid && <span className="rounded bg-rose-500/20 px-1.5 text-[10px] font-semibold text-rose-200">Incomplete</span>}
                       </div>
-                      <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-[#b5a890]">{d.tagline}</p>
+                      <p className="mt-0.5 truncate text-[12px] leading-snug text-[#b5a890]" title={d.tagline}>
+                        {d.tagline}
+                      </p>
                     </div>
                     <button
                       type="button"
@@ -373,12 +379,15 @@ export function TitleHub({
                 );
               })}
             </div>
+            </div>
           </div>
 
           {/* Wardens */}
-          <div className="flex min-w-0 flex-col gap-3">
-            <h3 className="font-display text-[13px] font-bold tracking-widest text-amber-200/90 uppercase">2 · Choose Your Warden</h3>
-            <div className="flex max-h-[420px] flex-col gap-2 overflow-y-auto pr-1">
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex h-[26px] items-center">
+              <h3 className="font-display text-[13px] font-bold tracking-widest text-amber-200/90 uppercase">2 · Choose Your Warden</h3>
+            </div>
+            <div className="flex flex-col gap-1.5" data-testid="hub-warden-list">
               {WARDENS.map((w) => (
                 <WardenCard
                   key={w.id}
@@ -396,7 +405,7 @@ export function TitleHub({
         </div>
 
         {/* CTA */}
-        <div className="relative flex flex-col items-center gap-3 border-t border-[rgba(201,162,75,0.2)] bg-black/20 px-5 py-4 sm:flex-row sm:justify-between">
+        <div className="relative flex flex-col items-center gap-3 border-t border-[rgba(201,162,75,0.2)] bg-black/20 px-5 py-2.5 sm:flex-row sm:justify-between">
           <div className="flex items-center gap-3 text-[13px] text-[#cfc3aa]">
             <div className="flex -space-x-2">
               {(selectedDeck.orders.length > 0 ? selectedDeck.orders : (['unbound'] as Order[])).map((o) => (
@@ -416,28 +425,29 @@ export function TitleHub({
             type="button"
             onClick={begin}
             disabled={!selectedDeck.valid}
-            className="btn-ember w-full rounded-xl px-10 py-3 font-display text-lg font-bold tracking-[0.14em] uppercase sm:w-auto"
+            className="btn-ember inline-flex w-full items-center justify-center gap-2 rounded-xl px-10 py-2.5 font-display text-lg font-bold tracking-[0.14em] uppercase sm:w-auto"
           >
-            ⚔ Begin Battle
+            <SwordIcon className="h-5 w-5" />
+            Begin Battle
           </button>
         </div>
       </section>
 
       {/* Secondary modes */}
-      <section className="grid animate-rise-in gap-4 md:grid-cols-2">
+      <section className="grid animate-rise-in gap-3 md:grid-cols-2">
         <button
           type="button"
           onClick={() => {
             click();
             onOpenDraft();
           }}
-          className="panel-brass group relative flex items-center gap-4 overflow-hidden rounded-2xl p-5 text-left transition-all hover:border-amber-300/60"
+          className="panel-brass group relative flex items-center gap-4 overflow-hidden rounded-2xl px-5 py-3 text-left transition-all hover:border-amber-300/60"
         >
           <div className="pointer-events-none absolute -right-10 -bottom-10 h-40 w-40 rounded-full bg-orange-500/10 blur-2xl" />
           <div className="flex shrink-0 -space-x-4">
             {(['pyrebound', 'tideglass', 'gildspire'] as const).map((o, i) => (
               <span key={o} className="transition-transform duration-200 group-hover:-translate-y-1" style={{ transitionDelay: `${i * 50}ms` }}>
-                <OrderEmblemSvg order={o} className="h-12 w-12 drop-shadow-lg" />
+                <OrderEmblemSvg order={o} className="h-11 w-11 drop-shadow-lg" />
               </span>
             ))}
           </div>
@@ -453,9 +463,9 @@ export function TitleHub({
             click();
             onOpenWorkshop();
           }}
-          className="panel-brass group relative flex items-center gap-4 overflow-hidden rounded-2xl p-5 text-left transition-all hover:border-amber-300/60"
+          className="panel-brass group relative flex items-center gap-4 overflow-hidden rounded-2xl px-5 py-3 text-left transition-all hover:border-amber-300/60"
         >
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-cyan-300/40 bg-cyan-500/10">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-300/40 bg-cyan-500/10">
             <LoomIconSvg className="h-8 w-8 text-cyan-300" />
           </div>
           <div className="relative">

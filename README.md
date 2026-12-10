@@ -1,0 +1,111 @@
+# Cinderloom
+
+**Kindle the Loom. Turn the Sundial. Claim the Shrines.**
+
+Cinderloom is an original tactical fantasy card game for the browser. You
+battle an AI Warden across three Shrines, and every card in your hand gives you
+a choice: play it, or burn it to grow your power. It's a single-page React app.
+The rules engine is fully tested and the art and audio are generated in code,
+so it ships with no image or sound files.
+
+---
+
+## Core mechanics
+
+### The Three Shrines and Triad Convergence
+The battlefield has three Shrines: **Verdant Cairn**, **Crown Spire** and
+**Cinder Vault**. Each side has two slots at every Shrine, a **Vanguard** in
+front and a **Sanctum** behind. At the end of your turn you **control** each
+Shrine where your total unit Power is strictly higher than your rival's. Each
+controlled Shrine gives **+1 Radiance** and triggers its Blessing (*Mend*,
+*Surge* or *Scorch*). Control **all three** at once to trigger a **Triad
+Convergence** for a bonus Radiance. The first player to **18 Radiance** wins.
+
+### Dual-use cards: Kindling and the Loom
+Every card is two cards. You can **play** it for its Loom cost, or **Kindle**
+it once per turn. Kindling a card gives you:
+- **+1 max Loom** (your mana, capped at 8) plus 1 Loom to spend right away,
+- **+1 Attunement** in the card's Order, which unlocks stronger cards that need it,
+- the card's **Kindle Echo**, the ember strip printed on every card, which resolves immediately.
+
+Each turn you choose between tempo now and power later.
+
+### The Sundial
+A shared dial moves forward one phase every round, from **Dawn** to **Zenith**
+to **Eclipse** and back to Dawn:
+- **Dawn**: at the end of your turn, each of your Sanctum units gains +1 max Vitality and heals 1.
+- **Zenith**: the active player's Strikes deal +1 damage.
+- **Eclipse**: spells cost 1 less, and every Claim gives +1 extra Radiance.
+
+Some cards turn the Dial themselves, and cards tagged with a phase are strongest in that phase.
+
+### Vanguard and Sanctum combat
+Each unit takes one action per turn. A Vanguard can **Strike** (both units deal
+damage equal to their Power) or **Claim** an undefended Shrine for Radiance. A
+Sanctum unit can **Channel** to empower its Vanguard. Any unit can **March** to
+another slot. Six keywords add tactical depth:
+
+| Keyword | Effect |
+| --- | --- |
+| **Swift** | Can act on the turn it is deployed |
+| **Volley** | Deals damage equal to its Power to any enemy at the same Shrine, with no counter-damage |
+| **Quickblade** | Strikes first, so it takes no counter-damage if the defender dies |
+| **Armor N** | Reduces incoming damage by N |
+| **Aegis** | Prevents the first instance of damage, then breaks |
+| **Stalwart** | Cannot be Frozen, moved or returned to hand by enemy effects |
+
+The in-game **Field Guide** (the ? button, or *Field Guide* on any screen) has
+the full illustrated rules.
+
+---
+
+## Game modes
+
+- **Quick Battle**: pick one of four curated decks (or a saved deck), pick one
+  of four AI Wardens from *Standard* to *Master*, and start the match. Two
+  clicks from the title screen.
+- **Sanctum Draft**: choose an Order pairing, then take one pair from three
+  pedestals for 12 rounds. Rounds 6 and 12 are **Mythic Convergences**. You
+  always end with a legal 24-card deck that you can take into battle or save.
+- **Deck Workshop**: browse all 60 cards with Order, type, cost and phase
+  filters, tune a starter list or build your own, check the cost curve, and
+  share decks as `CL1-` deck codes.
+
+Saved decks, your match history and the Wardens you have defeated are stored
+in `localStorage`.
+
+---
+
+## Quickstart
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+```
+
+## Verification
+
+```bash
+npm test           # Vitest: engine rules, AI, draft, chronicle and art unit tests
+npm run typecheck  # tsc --noEmit
+npm run sim        # headless AI-vs-AI simulation (e.g. `npm run sim -- 192`)
+npm run build      # production build (code-split, no chunk-size warnings)
+npm run e2e        # Playwright end-to-end run against the built app
+                   # SCREENSHOT_DIR=/abs/dir npm run e2e also saves 10 screenshots
+```
+
+`npm run e2e` serves `dist/` with `vite preview` and drives a cached headless
+Chromium through `playwright-core`. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
+if your browser is installed somewhere else. Run `npm run build` first.
+
+## Project layout
+
+```
+src/engine/   pure TypeScript rules engine, 60-card catalog, AI, draft, simulator
+src/art/      procedural SVG card art, order emblems, Warden portraits, icons
+src/audio/    Web Audio sound engine
+src/ui/       React screens (Hub, Draft, Workshop, Battlefield) and shared components
+scripts/      Playwright end-to-end suite
+```
+
+Built with React 19, Vite, Tailwind CSS 4 and TypeScript.

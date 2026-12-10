@@ -18,6 +18,7 @@ import {
 } from '../../engine';
 import { DialPhaseIconSvg, ORDER_META, OrderEmblemSvg } from '../../art';
 import { soundEngine } from '../../audio';
+import { PinIcon, SaveIcon, ScrollIcon, SwordIcon } from '../components/UiIcons';
 import { CardView } from '../components/CardView';
 import { OrderPill } from '../components/OrderPill';
 import { makeId, type CustomDeck } from '../storage';
@@ -345,9 +346,9 @@ export function DeckWorkshopScreen({
   const currentSelectValue = deck.id && customDecks.some((d) => d.id === deck.id) ? deck.id : '';
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-[1600px] flex-col gap-4 px-4 py-5 sm:px-6">
+    <div className="mx-auto flex min-h-screen w-full max-w-[1600px] flex-col gap-3 px-4 py-4 sm:px-6 lg:h-screen lg:min-h-0 lg:overflow-hidden">
       {/* Top bar */}
-      <header className="panel-brass flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3">
+      <header className="panel-brass flex shrink-0 flex-wrap items-center gap-3 rounded-2xl px-4 py-2.5">
         <button
           type="button"
           onClick={() => {
@@ -394,7 +395,8 @@ export function DeckWorkshopScreen({
           }}
           maxLength={40}
           aria-label="Deck name"
-          className="min-w-[140px] flex-1 rounded-lg border border-[rgba(201,162,75,0.3)] bg-black/40 px-3 py-1.5 font-display text-[14px] font-semibold text-[#fbf3e0] outline-none focus:border-amber-300/70"
+          className="min-w-[140px] flex-1 rounded-lg border border-[rgba(201,162,75,0.3)] bg-black/40 px-3 py-1.5 font-sans text-[14px] font-semibold text-[#fbf3e0] normal-case outline-none placeholder:text-[#6f6656] focus:border-amber-300/70"
+          placeholder="Deck name"
         />
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => setCodeOpen(true)} className="btn-brass rounded-lg px-3 py-1.5 text-[12.5px] font-semibold">
@@ -405,8 +407,9 @@ export function DeckWorkshopScreen({
               Delete
             </button>
           )}
-          <button type="button" onClick={save} className="btn-brass rounded-lg px-3 py-1.5 text-[12.5px] font-semibold">
-            💾 Save Deck{dirty ? ' •' : ''}
+          <button type="button" onClick={save} className="btn-brass inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold">
+            <SaveIcon className="h-4 w-4" />
+            Save Deck{dirty ? ' •' : ''}
           </button>
           <button
             type="button"
@@ -416,10 +419,11 @@ export function DeckWorkshopScreen({
               onPlayDeck([...deck.cards], deck.name.trim() || 'Untitled Deck');
             }}
             disabled={!validation.valid}
-            className="btn-ember rounded-lg px-4 py-1.5 font-display text-[13px] font-bold tracking-wider"
+            className="btn-ember inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 font-display text-[13px] font-bold tracking-wider"
             title={validation.valid ? 'Battle with this deck' : validation.errors[0]}
           >
-            ⚔ Play This Deck
+            <SwordIcon className="h-4 w-4" />
+            Play This Deck
           </button>
           <button
             type="button"
@@ -431,15 +435,15 @@ export function DeckWorkshopScreen({
             aria-label="Field Guide"
             title="Field Guide"
           >
-            📜
+            <ScrollIcon className="h-4 w-4" />
           </button>
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[minmax(0,1fr)]">
         {/* Library */}
-        <section className="flex min-w-0 flex-col gap-3">
-          <div className="panel-brass flex flex-col gap-2 rounded-2xl p-3">
+        <section className="flex min-h-0 min-w-0 flex-col gap-3">
+          <div className="panel-brass flex shrink-0 flex-col gap-2 rounded-2xl p-3">
             <div className="flex flex-wrap items-center gap-2">
               <input
                 value={search}
@@ -514,9 +518,10 @@ export function DeckWorkshopScreen({
           </div>
 
           {notice && (
-            <div className="animate-pop-in rounded-lg border border-rose-400/40 bg-rose-500/10 px-3 py-1.5 text-[12.5px] text-rose-100">{notice}</div>
+            <div className="shrink-0 animate-pop-in rounded-lg border border-rose-400/40 bg-rose-500/10 px-3 py-1.5 text-[12.5px] text-rose-100">{notice}</div>
           )}
 
+          <div className="flex min-h-0 flex-1 flex-col gap-3 lg:overflow-y-auto lg:px-1 lg:pt-1 lg:pb-3">
           <div className="grid grid-cols-[repeat(auto-fill,minmax(184px,1fr))] justify-items-center gap-3">
             {library.length === 0 && <p className="col-span-full py-10 font-lore text-[16px] text-[#8a7f6c] italic">No cards match these filters.</p>}
             {library.map((c) => {
@@ -573,12 +578,13 @@ export function DeckWorkshopScreen({
             })}
           </div>
           <p className="text-center text-[11.5px] text-[#6f6656]">Left-click to add · right-click to remove · hover for the inspector · Pin to keep it open.</p>
+          </div>
         </section>
 
         {/* Right rail */}
-        <aside className="flex flex-col gap-3 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto">
+        <aside className="flex min-h-0 flex-col gap-3" data-testid="workshop-rail">
           {inspectorCard && (
-            <div className="relative flex animate-fade-in justify-center">
+            <div className="relative flex max-h-[46%] shrink-0 animate-fade-in justify-center overflow-y-auto rounded-2xl">
               <CardView card={inspectorCard} size="inspector" />
               {pinned && (
                 <button
@@ -587,13 +593,16 @@ export function DeckWorkshopScreen({
                   className="btn-brass absolute top-2 right-2 z-10 rounded-full px-2 py-0.5 text-[11px]"
                   aria-label="Unpin inspector"
                 >
-                  📌 ✕
+                  <span className="inline-flex items-center gap-1">
+                    <PinIcon className="h-3 w-3" />✕
+                  </span>
                 </button>
               )}
             </div>
           )}
 
-          <div className="panel-brass flex flex-col gap-3 rounded-2xl p-4">
+          <div className="panel-brass flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
+            <div className="flex shrink-0 flex-col gap-3 px-4 pt-4 pb-3">
             <div className="flex items-baseline justify-between">
               <h2 className="truncate font-display text-[14px] font-bold text-[#fbf3e0]" title={deck.name}>
                 {deck.name || 'Untitled Deck'}
@@ -653,7 +662,9 @@ export function DeckWorkshopScreen({
               )}
             </div>
 
-            <div className="flex flex-col gap-1">
+            </div>
+
+            <div className="flex min-h-[96px] flex-1 flex-col gap-1 overflow-y-auto px-4 pb-2" data-testid="workshop-deck-list">
               {rows.length === 0 && <p className="py-4 text-center font-lore text-[14px] text-[#8a7f6c] italic">Click cards in the library to add them.</p>}
               {rows.map(([c, n]) => (
                 <div key={c.id} className="flex items-center gap-1">
@@ -690,17 +701,21 @@ export function DeckWorkshopScreen({
                 </div>
               ))}
             </div>
-            {deck.cards.length > 0 && (
+            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[rgba(201,162,75,0.2)] bg-black/25 px-4 py-2" data-testid="workshop-rail-footer">
+              <span className="text-[11px] text-[#6f6656]">
+                {rows.length} unique · {deck.cards.length} / {DECK_SIZE}
+              </span>
               <button
                 type="button"
+                disabled={deck.cards.length === 0}
                 onClick={() => {
                   if (typeof window === 'undefined' || window.confirm('Remove every card from this deck?')) setCards([]);
                 }}
-                className="self-end text-[11.5px] text-[#8a7f6c] hover:text-rose-200 hover:underline"
+                className="rounded-md px-2 py-0.5 text-[11.5px] font-semibold text-[#a89d86] enabled:hover:bg-rose-500/10 enabled:hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Clear deck
               </button>
-            )}
+            </div>
           </div>
         </aside>
       </div>

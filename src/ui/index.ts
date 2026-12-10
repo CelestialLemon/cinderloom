@@ -1,5 +1,25 @@
 // Public API of the Cinderloom UI layer (hub, draft, workshop, battlefield, shared components).
 export { CardView, cardKeywords, glossaryTermsFor, type CardViewProps, type CardViewSize } from './components/CardView';
+export {
+  UiIcons,
+  FlameIcon,
+  SearchIcon,
+  SoundOnIcon,
+  SoundLowIcon,
+  SoundMutedIcon,
+  DiceIcon,
+  SaveIcon,
+  SwordIcon,
+  BowIcon,
+  HeartIcon,
+  ShieldIcon,
+  CrownIcon,
+  ScrollIcon,
+  SparkIcon,
+  PinIcon,
+  PlayIcon,
+  type UiIconProps,
+} from './components/UiIcons';
 export { OrderPill, type OrderPillProps } from './components/OrderPill';
 export { RulesModal, type RulesModalProps } from './RulesModal';
 export { TitleHub, TIER_META, type TitleHubProps } from './hub/TitleHub';

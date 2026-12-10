@@ -1,12 +1,15 @@
 // Cinderloom — top-level screen state machine: Hub → Draft / Workshop → Battle.
-import { useCallback, useState, type ReactElement } from 'react';
+//
+// The Hub and Field Guide ship in the entry chunk; the Draft, Workshop and
+// Battlefield screens are lazy-loaded so each lands in its own chunk (and the
+// production build stays under Vite's chunk-size warning limit). Imports go to
+// the concrete modules rather than the `./ui` barrel so Rollup/Rolldown can
+// actually split them.
+import { Suspense, lazy, useCallback, useEffect, useState, type ReactElement } from 'react';
 import { WARDENS } from './engine';
+import { RulesModal } from './ui/RulesModal';
+import { TitleHub } from './ui/hub/TitleHub';
 import {
-  BattlefieldScreen,
-  DeckWorkshopScreen,
-  RulesModal,
-  SanctumDraftScreen,
-  TitleHub,
   deleteCustomDeck,
   getDefeatedWardenIds,
   loadCustomDecks,
@@ -16,7 +19,24 @@ import {
   saveCustomDeck,
   type CustomDeck,
   type MatchRecord,
-} from './ui';
+} from './ui/storage';
+
+const loadDraft = () => import('./ui/draft/SanctumDraftScreen');
+const loadWorkshop = () => import('./ui/workshop/DeckWorkshopScreen');
+const loadBattle = () => import('./ui/battle/BattlefieldScreen');
+
+const SanctumDraftScreen = lazy(() => loadDraft().then((m) => ({ default: m.SanctumDraftScreen })));
+const DeckWorkshopScreen = lazy(() => loadWorkshop().then((m) => ({ default: m.DeckWorkshopScreen })));
+const BattlefieldScreen = lazy(() => loadBattle().then((m) => ({ default: m.BattlefieldScreen })));
+
+/** Shown for the instant a lazily-loaded screen chunk is fetched. */
+function ScreenFallback(): ReactElement {
+  return (
+    <div className="flex h-screen w-full items-center justify-center" role="status" aria-live="polite">
+      <span className="font-display text-[13px] tracking-[0.3em] text-amber-200/70 uppercase animate-pulse">Kindling…</span>
+    </div>
+  );
+}
 
 interface BattleConfig {
   cards: string[];
@@ -43,6 +63,18 @@ export default function App(): ReactElement {
   const [matchHistory, setMatchHistory] = useState<MatchRecord[]>(() => loadMatchHistory());
   const [defeatedWardenIds, setDefeatedWardenIds] = useState<string[]>(() => getDefeatedWardenIds());
   const [nonce, setNonce] = useState(1);
+
+  // Warm the secondary screen chunks once the Hub is idle so navigation stays instant.
+  useEffect(() => {
+    const warm = () => {
+      void loadBattle();
+      void loadDraft();
+      void loadWorkshop();
+    };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(warm);
+    else window.setTimeout(warm, 600);
+  }, []);
 
   const openRules = useCallback(() => setRulesOpen(true), []);
   const goHub = useCallback(() => setScreen({ name: 'hub' }), []);
@@ -133,7 +165,7 @@ export default function App(): ReactElement {
 
   return (
     <>
-      {content}
+      <Suspense fallback={<ScreenFallback />}>{content}</Suspense>
       <RulesModal isOpen={rulesOpen} onClose={() => setRulesOpen(false)} />
     </>
   );

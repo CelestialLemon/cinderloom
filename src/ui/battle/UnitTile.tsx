@@ -5,9 +5,11 @@ import {
   getEffectiveMaxVitality,
   getEffectivePower,
   hasKeyword,
+  RULES_GLOSSARY,
   type CardDef,
   type DialPhase,
   type GameState,
+  type Keyword,
   type PlayerIndex,
   type UnitState,
 } from '../../engine';
@@ -124,7 +126,7 @@ function Medallion({ value, kind, state, title }: { value: number; kind: 'power'
           : 'radial-gradient(circle at 35% 30%, #86efac, #15803d 60%, #052e16)';
   return (
     <div
-      className="flex h-[22px] min-w-[22px] items-center justify-center px-0.5 font-display text-[12.5px] font-bold"
+      className="flex h-[24px] min-w-[24px] items-center justify-center px-1 font-display text-[13.5px] leading-none font-bold"
       style={{
         background: bg,
         color: state === 'buffed' ? '#2a1a04' : '#fff',
@@ -174,8 +176,15 @@ export function UnitTile({
       : ownersTurn && unit.actedThisTurn
         ? 'Exhausted'
         : null;
+  const statusLabel = status ?? (ready ? 'Ready' : null);
   const muted = ownersTurn && !!status && !target;
-  const keywords = unit.keywords.filter((k) => k !== 'armor' && k !== 'aegis');
+  const keywordPills: Array<{ key: string; icon: Keyword; label: string; tone: string; title: string }> = [];
+  for (const k of unit.keywords) {
+    if (k === 'armor' || k === 'aegis') continue;
+    keywordPills.push({ key: k, icon: k, label: KEYWORD_LABELS[k], tone: 'border-amber-200/35 bg-black/60 text-amber-100', title: `${KEYWORD_LABELS[k]}: ${RULES_GLOSSARY[KEYWORD_LABELS[k]] ?? ''}` });
+  }
+  if (armor > 0) keywordPills.push({ key: 'armor', icon: 'armor', label: `Armor ${armor}`, tone: 'border-slate-200/50 bg-slate-700/80 text-slate-50', title: `Armor ${armor}: reduces damage taken` });
+  if (aegis) keywordPills.push({ key: 'aegis', icon: 'aegis', label: 'Aegis', tone: 'border-sky-200/60 bg-sky-700/70 text-sky-50', title: 'Aegis: prevents the next damage' });
 
   let shadow = '0 4px 12px -4px rgba(0,0,0,0.85)';
   if (target) shadow = TARGET_RING[target];
@@ -192,56 +201,61 @@ export function UnitTile({
       onMouseLeave={onMouseLeave}
       className={`group relative flex h-full w-full overflow-visible rounded-lg transition-all duration-150 select-none ${onClick ? 'cursor-pointer' : ''} ${
         ready && !selected ? 'hover:-translate-y-0.5' : ''
-      } ${muted ? 'opacity-70 saturate-[0.65]' : ''}`}
+      } ${muted ? 'opacity-75 saturate-[0.7]' : ''}`}
       style={{ boxShadow: shadow }}
     >
       <div
-        className="relative flex h-full w-full overflow-hidden rounded-lg"
+        className="relative flex h-full w-full overflow-hidden rounded-lg bg-[#110e15]"
         style={{
-          background: `linear-gradient(100deg, ${meta.primary}55 0%, #17131c 45%, #110e15 100%)`,
-          borderLeft: `3px solid ${meta.accent}`,
-          border: `1px solid ${friendly ? 'rgba(201,162,75,0.45)' : 'rgba(244,114,182,0.28)'}`,
+          border: `1px solid ${friendly ? 'rgba(201,162,75,0.5)' : 'rgba(244,114,182,0.32)'}`,
           borderLeftWidth: 3,
           borderLeftColor: meta.accent,
         }}
       >
-        {/* Art */}
-        <div className="relative h-full w-[38%] max-w-[92px] shrink-0 overflow-hidden">
-          <CardArtSvg card={card} className="absolute inset-0 h-full w-full scale-125 object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-[#110e15]" />
-          {aegis && (
-            <div
-              className="pointer-events-none absolute inset-0 rounded-l-md"
-              style={{ boxShadow: 'inset 0 0 14px 3px rgba(125,211,252,0.75)' }}
-              title="Aegis: prevents the next damage"
-            />
-          )}
-        </div>
+        {/* Atmospheric art backdrop + scrims for crisp text contrast */}
+        <CardArtSvg card={card} className="pointer-events-none absolute inset-0 h-full w-full scale-110 transition-transform duration-300 group-hover:scale-[1.14]" />
+        <div className="pointer-events-none absolute inset-0" style={{ background: `linear-gradient(90deg, rgba(17,14,21,0.05) 0%, rgba(17,14,21,0.55) 45%, rgba(17,14,21,0.9) 100%)` }} />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-transparent to-black/80" />
+        <div className="pointer-events-none absolute inset-0" style={{ background: `radial-gradient(ellipse 70% 90% at 0% 100%, ${meta.primary}40, transparent 70%)` }} />
+        {aegis && (
+          <div
+            className="pointer-events-none absolute inset-0 rounded-md"
+            style={{ boxShadow: 'inset 0 0 16px 3px rgba(125,211,252,0.7)' }}
+            title="Aegis: prevents the next damage"
+          />
+        )}
         {/* Body */}
-        <div className="flex min-w-0 flex-1 flex-col justify-between gap-0.5 py-1 pr-1.5 pl-1">
+        <div className="relative flex min-w-0 flex-1 flex-col justify-between gap-0.5 px-1.5 py-1">
           <div className="flex min-w-0 items-start gap-1">
-            <span className="min-w-0 flex-1 truncate font-display text-[11.5px] leading-tight font-bold text-[#f8eed8]" title={card.name}>
+            <span
+              className="min-w-0 flex-1 truncate font-display text-[12px] leading-tight font-bold text-[#fdf6e6] [text-shadow:0_1px_3px_rgba(0,0,0,0.95)]"
+              title={card.name}
+            >
               {card.name}
             </span>
-            {status && (
+            {statusLabel && (
               <span
-                className={`shrink-0 rounded-full border px-1.5 py-[1px] text-[8.5px] font-bold tracking-wider uppercase ${
-                  frozen ? 'border-cyan-200/70 bg-cyan-500/25 text-cyan-100' : 'border-white/15 bg-black/50 text-[#b5a890]'
+                className={`shrink-0 rounded-full border px-1.5 py-[1px] text-[8.5px] leading-tight font-bold tracking-wider uppercase shadow ${
+                  statusLabel === 'Frozen'
+                    ? 'border-cyan-100/80 bg-cyan-500/40 text-cyan-50'
+                    : statusLabel === 'Ready'
+                      ? 'border-emerald-200/70 bg-emerald-600/45 text-emerald-50'
+                      : 'border-white/20 bg-black/70 text-[#cfc3aa]'
                 }`}
               >
-                {status}
+                {statusLabel}
               </span>
             )}
           </div>
-          <div className="flex min-h-[14px] flex-wrap items-center gap-0.5">
-            {aegis && (
-              <span className="flex items-center gap-0.5 rounded bg-sky-500/25 px-1 text-[9px] font-semibold text-sky-100" title="Aegis">
-                <KeywordIconSvg keyword="aegis" className="h-3 w-3" />
-              </span>
-            )}
-            {keywords.map((k) => (
-              <span key={k} className="flex items-center rounded bg-black/45 px-0.5 text-amber-200" title={KEYWORD_LABELS[k]}>
-                <KeywordIconSvg keyword={k} className="h-3 w-3" />
+          <div className="flex max-h-[34px] min-h-[15px] flex-wrap items-center gap-[3px] overflow-hidden">
+            {keywordPills.map((k) => (
+              <span
+                key={k.key}
+                className={`flex items-center gap-[3px] rounded-full border py-[1px] pr-1.5 pl-1 text-[9px] leading-none font-semibold backdrop-blur-[1px] ${k.tone}`}
+                title={k.title}
+              >
+                <KeywordIconSvg keyword={k.icon} className="h-2.5 w-2.5" />
+                {k.label}
               </span>
             ))}
           </div>
@@ -253,15 +267,6 @@ export function UnitTile({
               </span>
             )}
             <div className="flex-1" />
-            {armor > 0 && (
-              <span
-                className="flex h-[18px] items-center gap-0.5 rounded-md border border-slate-200/70 bg-slate-600/90 px-1 font-display text-[10.5px] font-bold text-white"
-                title={`Armor ${armor}: reduces damage taken`}
-              >
-                <KeywordIconSvg keyword="armor" className="h-2.5 w-2.5" />
-                {armor}
-              </span>
-            )}
             <Medallion value={unit.vitality} kind="vitality" state={vitState} title={`Vitality ${unit.vitality}/${maxVit}`} />
           </div>
         </div>

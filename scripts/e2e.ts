@@ -180,6 +180,81 @@ async function assertBattlefieldLayout(page: Page, label: string): Promise<void>
   assert(main.height >= 300, `${label}: arena keeps a usable height (${Math.round(main.height)}px)`);
 }
 
+/** No element anywhere uses the non-standard CSS `zoom` (Firefox-safe sizing). */
+async function assertNoCssZoom(page: Page, label: string): Promise<void> {
+  const m = await page.evaluate(() => {
+    const scopes = [...document.querySelectorAll('footer, [data-testid="battle-inspector"]')];
+    let checked = 0;
+    const bad: string[] = [];
+    for (const scope of scopes) {
+      for (const el of [scope, ...scope.querySelectorAll('*')]) {
+        checked++;
+        const inline = (el as HTMLElement).style?.zoom ?? '';
+        const computed = getComputedStyle(el).zoom;
+        if ((inline && inline !== '1' && inline !== 'normal') || (computed && computed !== '1' && computed !== 'normal')) bad.push(`${el.tagName}.${(el as HTMLElement).className}`.slice(0, 80));
+      }
+    }
+    const anyInline = [...document.querySelectorAll<HTMLElement>('[style]')].filter((el) => /zoom/i.test(el.getAttribute('style') ?? '')).length;
+    return { checked, bad, anyInline, scopes: scopes.length };
+  });
+  assert(m.scopes >= 2, `${label}: hand dock and Card Inspector present for the zoom check`);
+  assert(m.bad.length === 0 && m.anyInline === 0, `${label}: zero CSS zoom on ${m.checked} hand/inspector elements (zoom === '1', no inline style.zoom)${m.bad.length ? ` — ${m.bad.join(', ')}` : ''}`);
+}
+
+/** Every Warden card on the Hub is fully visible: inside its list, the viewport, and nothing scroll-clipped. */
+async function assertHubComposition(page: Page, label: string): Promise<void> {
+  const m = await page.evaluate(() => {
+    const list = document.querySelector<HTMLElement>('[data-testid="hub-warden-list"]');
+    const deckList = document.querySelector<HTMLElement>('[data-testid="hub-deck-list"]');
+    if (!list || !deckList) return null;
+    const lr = list.getBoundingClientRect();
+    const wardens = [...list.querySelectorAll(':scope > button')].map((b) => {
+      const r = b.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, inList: r.top >= lr.top - 0.5 && r.bottom <= lr.bottom + 0.5, inView: r.top >= 0 && r.bottom <= window.innerHeight + 0.5 };
+    });
+    const decks = [...deckList.querySelectorAll(':scope > div[role="button"]')].map((d) => {
+      const r = d.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= window.innerHeight + 0.5;
+    });
+    const ctas = ['Begin Battle', 'Sanctum Draft', 'Deck Workshop'].map((name) => {
+      const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim().startsWith(name));
+      const r = btn?.getBoundingClientRect();
+      return { name, bottom: r?.bottom ?? Infinity };
+    });
+    return {
+      wardens,
+      decks,
+      ctas,
+      listClipped: list.scrollHeight > list.clientHeight + 1,
+      deckClipped: deckList.scrollHeight > deckList.clientHeight + 1,
+      ih: window.innerHeight,
+    };
+  });
+  assert(m, `${label}: Warden and deck lists render`);
+  assert(m.wardens.length === 4 && m.wardens.every((w) => w.inList && w.inView) && !m.listClipped, `${label}: all 4 Wardens fully visible — no clipping (list scroll ${m.listClipped ? 'clipped' : 'none'})`);
+  assert(m.decks.length === 4 && m.decks.every(Boolean) && !m.deckClipped, `${label}: all 4 Curated Decks fully visible`);
+  for (const c of m.ctas) assert(c.bottom <= m.ih + 0.5, `${label}: “${c.name}” sits within the viewport (bottom ${Math.round(c.bottom)} ≤ ${m.ih})`);
+}
+
+/** Selected hand card must never overlap the player status bar (Deck / Disc. / Kindled). */
+async function assertHandClearance(page: Page, label: string): Promise<void> {
+  const m = await page.evaluate(() => {
+    const bar = document.querySelector('[data-testid="player-status-bar"]')?.getBoundingClientRect();
+    const card = document.querySelector('footer div[role="button"].card-selected')?.getBoundingClientRect();
+    const piles = [...document.querySelectorAll('[data-testid="player-status-bar"] button')]
+      .filter((b) => /^(\d+)(Deck|Disc\.|Kindled)$/i.test((b.textContent ?? '').replace(/\s+/g, '')))
+      .map((b) => b.getBoundingClientRect().bottom);
+    return bar && card ? { barBottom: bar.bottom, pilesBottom: Math.max(...piles), piles: piles.length, cardTop: card.top, cardBottom: card.bottom, ih: window.innerHeight } : null;
+  });
+  assert(m, `${label}: a selected hand card and the player status bar are present`);
+  assert(m.piles === 3, `${label}: status bar shows Deck / Disc. / Kindled counters`);
+  assert(
+    m.cardTop >= m.barBottom - 0.5 && m.cardTop >= m.pilesBottom - 0.5,
+    `${label}: selected card top ${Math.round(m.cardTop)} clears the status bar bottom ${Math.round(m.barBottom)} (no overlap)`,
+  );
+  assert(m.cardBottom <= m.ih + 0.5, `${label}: selected card stays inside the viewport (bottom ${Math.round(m.cardBottom)} ≤ ${m.ih})`);
+}
+
 // ---------------------------------------------------------------- helpers
 
 const byText = (page: Page | Locator, role: Parameters<Page['getByRole']>[0], name: string | RegExp) => page.getByRole(role, { name });
@@ -305,12 +380,12 @@ async function actWithUnits(page: Page): Promise<number> {
         await cancelSelection(page);
         continue; // no actions for this unit (or it is not ready)
       }
-      const claim = strip.getByRole('button', { name: /^✦ Claim/ });
-      const strike = strip.getByRole('button', { name: /^⚔ Strike/ });
+      const claim = strip.getByRole('button', { name: /^Claim/ });
+      const strike = strip.getByRole('button', { name: /^Strike/ });
       const channel = strip.getByRole('button', { name: /^Channel:/ });
       const target = page.locator(TARGET_TILE);
       if (await claim.count()) await claim.first().click();
-      else if ((await strike.count()) && (await strike.first().textContent())?.trim() !== '⚔ Strike') await strike.first().click();
+      else if ((await strike.count()) && (await strike.first().textContent())?.trim() !== 'Strike') await strike.first().click();
       else if (await target.count()) await target.first().click();
       else if (await channel.count()) await channel.first().click();
       else {
@@ -328,7 +403,7 @@ async function actWithUnits(page: Page): Promise<number> {
 }
 
 async function kindleOne(page: Page, preferUnplayable = true): Promise<boolean> {
-  const btn = page.locator('footer button', { hasText: /^🔥 Kindle$/ });
+  const btn = page.locator('footer button', { hasText: /^\s*Kindle$/ });
   if ((await btn.count()) === 0 || (await btn.isDisabled())) return false;
   const cards = handCards(page);
   const n = await cards.count();
@@ -360,12 +435,13 @@ async function journeyHub(page: Page): Promise<void> {
   await page.goto(BASE_URL, { waitUntil: 'networkidle' });
   await page.getByRole('heading', { name: 'CINDERLOOM', level: 1 }).waitFor();
   assert(true, 'Hub renders the CINDERLOOM title at 1440×900');
-  assert(await byText(page, 'button', '⚔ Begin Battle').isEnabled(), 'Hub: Begin Battle CTA is enabled for the default deck');
+  assert(await byText(page, 'button', 'Begin Battle').isEnabled(), 'Hub: Begin Battle CTA is enabled for the default deck');
   const curated = page.locator('div[role="button"][aria-pressed]');
   assert((await curated.count()) >= 2, `Hub: curated deck list shows ${await curated.count()} decks`);
   const wardens = page.locator('section').first().locator('button[aria-pressed]');
   assert((await wardens.count()) >= 4, `Hub: Warden list shows ${await wardens.count()} Wardens`);
   await assertNoHorizontalOverflow(page, 'Hub 1440×900');
+  await assertHubComposition(page, 'Hub 1440×900');
   await shot(page, '01-hub-1440.png');
 
   await page.setViewportSize(VIEW_1280);
@@ -378,9 +454,10 @@ async function journeyHub(page: Page): Promise<void> {
   await wardens.filter({ hasText: VAELEN }).first().click();
   assert((await wardens.filter({ hasText: VAELEN }).first().getAttribute('aria-pressed')) === 'true', 'Hub: Vaelen can be re-selected');
   await assertNoHorizontalOverflow(page, 'Hub 1280×800');
+  await assertHubComposition(page, 'Hub 1280×800');
   await shot(page, '02-hub-1280.png');
 
-  await byText(page, 'button', '📜 Field Guide').click();
+  await page.getByRole('button', { name: 'Field Guide', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Cinderloom Field Guide' });
   await dialog.waitFor();
   assert(true, 'Field Guide dialog opens from the Hub');
@@ -416,6 +493,25 @@ async function journeyDraft(page: Page): Promise<void> {
     const pairs = page.getByRole('button', { name: 'Choose Pair' });
     assert((await pairs.count()) === 3, `Draft round ${r}: three pedestals offered`);
     const mythic = page.getByText(`Mythic Convergence — Round ${r} / 12`);
+    if (r === 1 || r === 6) {
+      await page.waitForTimeout(400); // let the pedestal rise-in animation settle
+      const ped = await page.evaluate(() => {
+        const boxes = [...document.querySelectorAll('[data-testid="draft-pedestals"] > div')].map((d) => d.getBoundingClientRect());
+        return {
+          tops: boxes.map((b) => Math.round(b.top)),
+          lefts: boxes.map((b) => Math.round(b.left)),
+          bottoms: boxes.map((b) => Math.round(b.bottom)),
+          sh: document.documentElement.scrollHeight,
+          ih: window.innerHeight,
+        };
+      });
+      const spread = Math.max(...ped.tops) - Math.min(...ped.tops);
+      assert(
+        ped.tops.length === 3 && spread <= 3 && ped.lefts[0]! < ped.lefts[1]! && ped.lefts[1]! < ped.lefts[2]!,
+        `Draft round ${r} @1440×900: all 3 Pedestals side-by-side on one row (tops ${ped.tops.join('/')}, lefts ${ped.lefts.join('/')})`,
+      );
+      assert(Math.max(...ped.bottoms) <= ped.ih && ped.sh <= ped.ih, `Draft round ${r} @1440×900: pedestals fit without page scroll (scrollHeight ${ped.sh} ≤ ${ped.ih})`);
+    }
     if (r === 6) {
       await mythic.waitFor();
       assert(true, 'Draft round 6: Mythic Convergence banner appears');
@@ -433,12 +529,12 @@ async function journeyDraft(page: Page): Promise<void> {
   const deckName = `E2E ${presetName ?? 'Sanctum'} Draft`;
   const nameInput = page.getByRole('textbox', { name: 'Deck name' });
   await nameInput.fill(deckName);
-  await page.getByRole('button', { name: '💾 Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('✓ Saved — find it under').waitFor();
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('cinderloom.customDecks.v1') ?? '[]') as Array<{ name: string; cards: string[] }>);
   assert(stored.some((d) => d.name === deckName && d.cards.length === 24), `Drafted deck “${deckName}” saved to localStorage with 24 cards`);
 
-  await page.getByRole('button', { name: '⚔ Enter Battle with Drafted Deck' }).click();
+  await page.getByRole('button', { name: 'Enter Battle with Drafted Deck' }).click();
   const mull = page.getByRole('dialog', { name: 'Mulligan' });
   await mull.waitFor();
   assert(true, 'Draft Battle launches and shows the Mulligan overlay');
@@ -512,10 +608,34 @@ async function journeyWorkshop(page: Page): Promise<void> {
 
   const customName = `E2E Workshop ${Date.now().toString(36)}`;
   await nameBox.fill(customName);
-  await page.getByRole('button', { name: /💾 Save Deck/ }).click();
+  await page.getByRole('button', { name: /Save Deck/ }).click();
   await page.getByText('✓ Deck saved.').waitFor();
   assert(true, 'Workshop: Save Deck shows the “Deck saved.” toast');
   await assertNoHorizontalOverflow(page, 'Workshop 1440×900');
+  await page.mouse.move(2, 2); // drop any hover inspector so the rail shows its resting layout
+  for (const vp of [VIEW_1280, VIEW_1440]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(250);
+    const cb = await page.evaluate(() => {
+      const rail = document.querySelector('[data-testid="workshop-rail"]')?.getBoundingClientRect();
+      const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === 'Clear deck');
+      const r = btn?.getBoundingClientRect();
+      if (!rail || !r) return null;
+      // Topmost element at the button centre must be the button itself (not covered/clipped).
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { w: r.width, h: r.height, top: r.top, bottom: r.bottom, railTop: rail.top, railBottom: rail.bottom, ih: window.innerHeight, hit: !!hit && (hit === btn || btn!.contains(hit)) };
+    });
+    assert(cb, `Workshop ${vp.width}×${vp.height}: “Clear deck” button and right rail exist`);
+    assert(
+      cb.w > 0 && cb.h > 0 && cb.top >= cb.railTop - 0.5 && cb.bottom <= cb.railBottom + 0.5 && cb.bottom <= cb.ih + 0.5 && cb.hit,
+      `Workshop ${vp.width}×${vp.height}: “Clear deck” is unclipped inside the right rail (y ${Math.round(cb.top)}–${Math.round(cb.bottom)} within ${Math.round(cb.railTop)}–${Math.round(cb.railBottom)})`,
+    );
+  }
+  const nameFont = await nameBox.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { family: cs.fontFamily, transform: cs.textTransform, variant: cs.fontVariantCaps };
+  });
+  assert(!/Cinzel/i.test(nameFont.family) && nameFont.transform === 'none', `Workshop: Deck name input uses mixed-case sans (${nameFont.family.split(',')[0]}, text-transform ${nameFont.transform})`);
   await shot(page, '06-workshop.png');
 
   await page.getByRole('button', { name: '‹ Hub' }).click();
@@ -554,7 +674,7 @@ async function journeyBattle(page: Page): Promise<void> {
   let kindledFirst = false;
   for (let attempt = 1; ; attempt++) {
     if (attempt > 8) throw new Error('No opening hand allowed a turn-1 deploy in 8 deals');
-    await page.getByRole('button', { name: '⚔ Begin Battle' }).click();
+    await page.getByRole('button', { name: 'Begin Battle' }).click();
     const mull = page.getByRole('dialog', { name: 'Mulligan' });
     await mull.waitFor();
     const opening = mull.locator('div[role="button"]');
@@ -608,6 +728,11 @@ async function journeyBattle(page: Page): Promise<void> {
   const selectedName = (await page.locator('footer div[role="button"].card-selected').getAttribute('aria-label')) ?? '';
   assert(inspected.length > 0 && inspected === selectedName, `Turn 1: Card Inspector shows the selected hand card (“${inspected}”)`);
   await assertBattlefieldLayout(page, 'Battlefield turn 1 (selection) 1280×800');
+  await assertHandClearance(page, 'Battlefield 1280×800 (selected)');
+  await page.locator('footer div[role="button"].card-selected').hover();
+  await page.waitForTimeout(250);
+  await assertHandClearance(page, 'Battlefield 1280×800 (selected + hover)');
+  await assertNoCssZoom(page, 'Battlefield 1280×800');
   await shot(page, '08-battle-turn1-1280.png');
   await cancelSelection(page);
 
@@ -665,6 +790,7 @@ async function journeyBattle(page: Page): Promise<void> {
           const strip = (await actionStrip(page).textContent()) ?? '';
           assert(/Strike|Claim|March|Channel|Volley/.test(strip), `Midgame: ready unit shows its action strip (“${strip.replace(/\s+/g, ' ').trim().slice(0, 90)}”)`);
           await assertBattlefieldLayout(page, 'Battlefield midgame 1440×900');
+          await assertNoCssZoom(page, 'Battlefield midgame 1440×900');
           await shot(page, '09-battle-midgame-1440.png');
           midgameShot = true;
           await cancelSelection(page);

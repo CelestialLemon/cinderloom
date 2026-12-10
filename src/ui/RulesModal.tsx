@@ -1,5 +1,5 @@
 // Cinderloom — Field Guide: an illustrated, tabbed rules reference.
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import {
   DECK_SIZE,
   HAND_CAP,
@@ -25,6 +25,7 @@ import {
   ShrineCrestSvg,
 } from '../art';
 import { soundEngine } from '../audio';
+import { FlameIcon } from './components/UiIcons';
 
 export interface RulesModalProps {
   isOpen: boolean;
@@ -177,7 +178,7 @@ function LoomTab() {
               title: '+1 Attunement',
               text: 'Kindling an Order card adds 1 Attunement to that Order — unlocking powerful cards that require it.',
             },
-            { icon: <span className="text-xl">🔥</span>, title: 'Kindle Echo', text: 'The card’s Kindle Echo — the ember strip on every card — resolves immediately.' },
+            { icon: <FlameIcon className="h-6 w-6 text-orange-400" />, title: 'Kindle Echo', text: 'The card’s Kindle Echo — the ember strip on every card — resolves immediately.' },
           ].map((x) => (
             <li key={x.title} className="flex flex-col gap-1.5 rounded-lg border border-[rgba(201,162,75,0.25)] bg-black/30 p-3">
               <div className="flex items-center gap-2">
@@ -263,14 +264,14 @@ function CombatTab() {
     { name: 'Freeze', who: 'Effect', text: RULES_GLOSSARY.Freeze ?? '' },
   ];
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <Section title="Vanguard & Sanctum">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-lg border border-orange-400/30 bg-orange-500/10 p-3">
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div className="rounded-lg border border-orange-400/30 bg-orange-500/10 px-3 py-2">
             <div className="font-display text-sm font-bold text-orange-200">Vanguard — the front line</div>
             <p className="mt-1 text-[12.5px] leading-snug text-[#d4c8b0]">Strikes and Claims. Shields your Sanctum: enemies must go through it first.</p>
           </div>
-          <div className="rounded-lg border border-sky-400/30 bg-sky-500/10 p-3">
+          <div className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-3 py-2">
             <div className="font-display text-sm font-bold text-sky-200">Sanctum — the back line</div>
             <p className="mt-1 text-[12.5px] leading-snug text-[#d4c8b0]">Channels to empower its Vanguard and grows during Dawn. Still adds its Power to Shrine control.</p>
           </div>
@@ -282,7 +283,7 @@ function CombatTab() {
       <Section title="Actions">
         <div className="grid gap-2 sm:grid-cols-2">
           {actions.map((a) => (
-            <div key={a.name} className="rounded-lg border border-[rgba(201,162,75,0.22)] bg-black/30 p-2.5">
+            <div key={a.name} className="rounded-lg border border-[rgba(201,162,75,0.22)] bg-black/30 px-2.5 py-2">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="font-display text-sm font-bold text-[#fbf3e0]">{a.name}</span>
                 <span className="text-[10px] tracking-wider text-[#a89d86] uppercase">{a.who}</span>
@@ -295,9 +296,9 @@ function CombatTab() {
       <Section title="Keywords">
         <div className="grid gap-2 sm:grid-cols-2">
           {KEYWORDS.map((k) => (
-            <div key={k} className="flex items-start gap-2.5 rounded-lg border border-[rgba(201,162,75,0.22)] bg-black/30 p-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-300/40 bg-amber-500/10">
-                <KeywordIconSvg keyword={k} className="h-5 w-5 text-amber-300" />
+            <div key={k} className="flex items-start gap-2 rounded-lg border border-[rgba(201,162,75,0.22)] bg-black/30 px-2.5 py-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-amber-300/40 bg-amber-500/10">
+                <KeywordIconSvg keyword={k} className="h-4 w-4 text-amber-300" />
               </span>
               <div>
                 <div className="font-display text-sm font-bold text-[#fbf3e0]">{KEYWORD_LABELS[k]}</div>
@@ -323,6 +324,19 @@ function CombatTab() {
 /** Field Guide modal with four illustrated rule tabs. */
 export function RulesModal({ isOpen, onClose }: RulesModalProps): ReactElement | null {
   const [tab, setTab] = useState<TabId>('objective');
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [moreBelow, setMoreBelow] = useState(false);
+  const updateHint = useCallback(() => {
+    const el = scrollRef.current;
+    setMoreBelow(!!el && el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    updateHint();
+    window.addEventListener('resize', updateHint);
+    return () => window.removeEventListener('resize', updateHint);
+  }, [isOpen, tab, updateHint]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -373,11 +387,24 @@ export function RulesModal({ isOpen, onClose }: RulesModalProps): ReactElement |
             </button>
           ))}
         </nav>
-        <div key={tab} className="min-h-0 flex-1 animate-rise-in overflow-y-auto px-5 py-5">
-          {tab === 'objective' && <ObjectiveTab />}
-          {tab === 'loom' && <LoomTab />}
-          {tab === 'sundial' && <SundialTab />}
-          {tab === 'combat' && <CombatTab />}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            key={tab}
+            ref={scrollRef}
+            onScroll={updateHint}
+            className="min-h-0 flex-1 animate-rise-in overflow-y-auto px-5 pt-5 pb-7"
+            data-testid="field-guide-scroll"
+          >
+            {tab === 'objective' && <ObjectiveTab />}
+            {tab === 'loom' && <LoomTab />}
+            {tab === 'sundial' && <SundialTab />}
+            {tab === 'combat' && <CombatTab />}
+          </div>
+          {/* Scroll hint: fades in while more content sits below the fold. */}
+          <div
+            aria-hidden
+            className={`pointer-events-none absolute inset-x-0 bottom-0 h-12 rounded-b-2xl bg-gradient-to-t from-[#0f0d13] via-[#0f0d13]/70 to-transparent transition-opacity duration-200 ${moreBelow ? 'opacity-100' : 'opacity-0'}`}
+          />
         </div>
       </div>
     </div>
