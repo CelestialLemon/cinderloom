@@ -57,6 +57,15 @@ describe('validateDeck', () => {
     expect(r.orders).toEqual([...deck.orders].sort());
   });
 
+  it('Sundial manipulation is woven into Mirror Eclipse, Sera and Malakor', () => {
+    const count = (ids: readonly string[], id: string) => ids.filter((x) => x === id).length;
+    expect(count(STARTER_DECKS.find((d) => d.id === 'mirror-eclipse')!.cards, 'unb-dialwrights-key')).toBe(2);
+    expect(count(WARDENS.find((w) => w.id === 'sera')!.deck, 'unb-dialwrights-key')).toBe(2);
+    const mal = WARDENS.find((w) => w.id === 'malakor')!.deck;
+    expect(count(mal, 'unb-hourglass-drifter')).toBe(1);
+    expect(count(mal, 'unb-gnomon-engine')).toBe(1);
+  });
+
   it.each(WARDENS.map((w) => [w.name, w] as const))('warden deck %s is valid', (_name, w) => {
     const r = validateDeck(w.deck);
     expect(r.errors).toEqual([]);

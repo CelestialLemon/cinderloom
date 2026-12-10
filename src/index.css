@@ -1,1 +1,322 @@
 @import "tailwindcss";
+
+/* ------------------------------------------------------------------------
+   Cinderloom — Illuminated Gilded Ash & Hammered Brass Tabletop
+   ------------------------------------------------------------------------ */
+
+@theme {
+  --font-display: "Cinzel", "Trajan Pro", "Cormorant SC", Georgia, "Times New Roman", serif;
+  --font-lore: "Crimson Pro", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --color-ink-950: #0b0a0e;
+  --color-ink-900: #141219;
+  --color-ink-850: #1c1822;
+  --color-ink-800: #241f2b;
+  --color-ink-700: #2f2937;
+  --color-brass-300: #e8c97a;
+  --color-brass-400: #d8b45e;
+  --color-brass-500: #c9a24b;
+  --color-brass-600: #a8822f;
+  --color-brass-700: #7c5f22;
+  --color-parchment: #f3ead8;
+  --color-ash: #b5a890;
+  --color-ash-dim: #8a7f6c;
+  --color-ember-300: #fdba74;
+  --color-ember-400: #fb923c;
+  --color-ember-500: #f97316;
+  --color-ember-600: #ea580c;
+  --color-loom: #67e8f9;
+  --color-crimson: #f43f5e;
+
+  --animate-fade-in: cl-fade-in 0.35s ease-out both;
+  --animate-rise-in: cl-rise-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-pop-in: cl-pop-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  --animate-ember-pulse: cl-ember-pulse 2.6s ease-in-out infinite;
+  --animate-shimmer: cl-shimmer 3.2s linear infinite;
+  --animate-float: cl-float 5s ease-in-out infinite;
+}
+
+:root {
+  --cl-bg: #0b0a0e;
+  --cl-surface: #141219;
+  --cl-surface-2: #1c1822;
+  --cl-brass: #c9a24b;
+  --cl-brass-soft: rgba(201, 162, 75, 0.28);
+  --cl-brass-faint: rgba(201, 162, 75, 0.12);
+  --cl-text: #f3ead8;
+  --cl-text-muted: #b5a890;
+  --cl-ember: #f97316;
+  --cl-loom: #67e8f9;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background-color: var(--cl-bg);
+  color: var(--cl-text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  min-height: 100vh;
+  background-image:
+    radial-gradient(ellipse 80% 55% at 50% -8%, rgba(249, 115, 22, 0.14), transparent 62%),
+    radial-gradient(ellipse 60% 45% at 85% 110%, rgba(201, 162, 75, 0.09), transparent 60%),
+    radial-gradient(ellipse 50% 40% at 0% 100%, rgba(103, 232, 249, 0.04), transparent 60%),
+    linear-gradient(180deg, #0f0d13 0%, #0b0a0e 60%, #09080c 100%);
+  background-attachment: fixed;
+}
+
+::selection {
+  background: rgba(201, 162, 75, 0.35);
+  color: #fff8e8;
+}
+
+/* ---------------------------------------------------------------- scrollbars */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(201, 162, 75, 0.35) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(201, 162, 75, 0.28);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(201, 162, 75, 0.5);
+  background-clip: padding-box;
+}
+
+/* ---------------------------------------------------------------- utilities */
+
+/* `font-display`, `font-lore` and `font-sans` come from the @theme font tokens above. */
+
+/* Hammered-brass panel: dark walnut fill, bevelled antique brass rim. */
+@utility panel-brass {
+  background:
+    linear-gradient(180deg, rgba(255, 240, 210, 0.035), transparent 40%),
+    linear-gradient(160deg, #1c1822 0%, #141219 100%);
+  border: 1px solid rgba(201, 162, 75, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 180, 0.08),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+    0 10px 30px -12px rgba(0, 0, 0, 0.8);
+}
+
+@utility bevel-brass {
+  border: 1px solid rgba(201, 162, 75, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 180, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+
+@utility text-gilded {
+  background: linear-gradient(180deg, #fff1c7 0%, #e8c97a 38%, #c9a24b 62%, #8a6a26 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@utility divider-brass {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201, 162, 75, 0.55), transparent);
+}
+
+/* Gilded ember CTA button. */
+@utility btn-ember {
+  background: linear-gradient(180deg, #fb923c 0%, #ea580c 55%, #b23c07 100%);
+  color: #fff7ea;
+  border: 1px solid rgba(255, 210, 140, 0.65);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 200, 0.55),
+    inset 0 -2px 0 rgba(90, 20, 0, 0.45),
+    0 0 24px -4px rgba(249, 115, 22, 0.55),
+    0 8px 18px -8px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 1px 1px rgba(80, 20, 0, 0.6);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+  &:hover:not(:disabled) {
+    filter: brightness(1.08);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 240, 200, 0.6),
+      inset 0 -2px 0 rgba(90, 20, 0, 0.45),
+      0 0 34px -2px rgba(249, 115, 22, 0.75),
+      0 10px 22px -8px rgba(0, 0, 0, 0.9);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  &:disabled {
+    filter: grayscale(0.85) brightness(0.6);
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+}
+
+/* Quiet brass outline button. */
+@utility btn-brass {
+  background: linear-gradient(180deg, rgba(201, 162, 75, 0.14), rgba(201, 162, 75, 0.04));
+  color: #f3ead8;
+  border: 1px solid rgba(201, 162, 75, 0.4);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 180, 0.1);
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+  &:hover:not(:disabled) {
+    background: linear-gradient(180deg, rgba(201, 162, 75, 0.26), rgba(201, 162, 75, 0.08));
+    border-color: rgba(232, 201, 122, 0.75);
+    color: #fff8e8;
+  }
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+/* Filter / toggle pill. */
+@utility pill-toggle {
+  border: 1px solid rgba(201, 162, 75, 0.22);
+  background: rgba(20, 18, 25, 0.7);
+  color: #b5a890;
+  transition: all 0.15s ease;
+  &:hover {
+    color: #f3ead8;
+    border-color: rgba(201, 162, 75, 0.5);
+  }
+  &[data-active="true"] {
+    color: #1a1206;
+    background: linear-gradient(180deg, #e8c97a, #c9a24b);
+    border-color: #e8c97a;
+    box-shadow: 0 0 12px -3px rgba(232, 201, 122, 0.7);
+  }
+}
+
+/* ---------------------------------------------------------------- card glows */
+
+@utility card-playable {
+  box-shadow:
+    0 0 0 1.5px rgba(134, 239, 172, 0.85),
+    0 0 18px -2px rgba(74, 222, 128, 0.55);
+}
+@utility card-kindle {
+  box-shadow:
+    0 0 0 1.5px rgba(251, 146, 60, 0.95),
+    0 0 22px -2px rgba(249, 115, 22, 0.7);
+  animation: cl-ember-pulse 2.2s ease-in-out infinite;
+}
+@utility card-selected {
+  box-shadow:
+    0 0 0 2px rgba(255, 236, 170, 0.95),
+    0 0 26px 0 rgba(232, 201, 122, 0.65);
+}
+@utility card-mythic {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      115deg,
+      transparent 30%,
+      rgba(255, 236, 170, 0.16) 45%,
+      rgba(255, 255, 255, 0.22) 50%,
+      rgba(255, 236, 170, 0.16) 55%,
+      transparent 70%
+    );
+    background-size: 250% 100%;
+    animation: cl-shimmer 4.5s linear infinite;
+    mix-blend-mode: screen;
+  }
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- keyframes */
+
+@keyframes cl-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes cl-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes cl-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes cl-ember-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0 rgba(249, 115, 22, 0));
+  }
+  50% {
+    filter: drop-shadow(0 0 8px rgba(249, 115, 22, 0.55));
+  }
+}
+@keyframes cl-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@keyframes cl-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

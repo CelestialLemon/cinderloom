@@ -116,10 +116,11 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
     description: 'Tideglass control with Gildspire finishers: freeze the front line, out-draw the rival, and cash in at Eclipse.',
     orders: ['gildspire', 'tideglass'],
     cards: expand([
-      ['tide-glassmere-skimmer', 2], ['tide-rimecoil-adept', 2], ['tide-mirrorpool-seer', 2], ['tide-frostglass-lance', 2],
+      ['tide-glassmere-skimmer', 2], ['tide-rimecoil-adept', 1], ['tide-mirrorpool-seer', 2], ['tide-frostglass-lance', 2],
       ['tide-ebbing-pull', 1], ['tide-tidewright-archer', 2], ['tide-chronomirror-echo', 2], ['tide-tidecaller-siren', 1],
       ['tide-hoarfrost-warden', 1], ['tide-ilvessa-mirror-of-ages', 1],
-      ['gild-brasswing-acolyte', 2], ['gild-tithe-of-brass', 2], ['gild-solar-decree', 2], ['gild-gilded-lancer', 2],
+      ['gild-brasswing-acolyte', 2], ['gild-tithe-of-brass', 1], ['gild-solar-decree', 2], ['gild-gilded-lancer', 2],
+      ['unb-dialwrights-key', 2],
     ]),
   },
   {
@@ -200,10 +201,10 @@ export const WARDENS: readonly Warden[] = [
       taunt: 'Your Vanguard looks cold. Let me help with that.',
     },
     deck: expand([
-      ['tide-glassmere-skimmer', 2], ['tide-rimecoil-adept', 2], ['tide-frostglass-lance', 2], ['tide-ebbing-pull', 2],
+      ['tide-glassmere-skimmer', 2], ['tide-rimecoil-adept', 2], ['tide-frostglass-lance', 2], ['tide-ebbing-pull', 1],
       ['tide-recall-current', 2], ['tide-tidewright-archer', 2], ['tide-hoarfrost-warden', 2], ['tide-drowned-chronarch', 1],
       ['gild-brasswing-acolyte', 2], ['gild-halo-warden', 2], ['gild-dawnbell-chorister', 2], ['gild-sanctified-banner', 1],
-      ['gild-seraph-of-ninefold-bells', 1], ['gild-tithe-of-brass', 1],
+      ['gild-seraph-of-ninefold-bells', 1], ['unb-dialwrights-key', 2],
     ]),
   },
   {
@@ -224,7 +225,7 @@ export const WARDENS: readonly Warden[] = [
       ['thorn-mossback-sentry', 2], ['thorn-briarhide-grunt', 2], ['thorn-rootweave-mender', 2], ['thorn-barkskin-ritual', 2],
       ['thorn-thornsworn-bulwark', 2], ['thorn-sapsurge', 2], ['thorn-gloamroot-druid', 2], ['thorn-cairnstone-golem', 2],
       ['thorn-verdant-oath', 2], ['thorn-elderbark-matron', 2], ['thorn-thrumgarde-briar-colossus', 1],
-      ['thorn-maelith-heart-of-thicket', 1], ['unb-cogwork-sentinel', 2],
+      ['thorn-maelith-heart-of-thicket', 1], ['unb-riftstone-colossus', 1], ['unb-mending-lantern', 1],
     ]),
   },
   {
@@ -243,10 +244,11 @@ export const WARDENS: readonly Warden[] = [
     },
     deck: expand([
       ['pyre-kilnspark-imp', 2], ['pyre-bellows-runner', 2], ['pyre-flarecallers-bolt', 2], ['pyre-cinderwake-zealot', 2],
-      ['pyre-zenith-brand', 2], ['pyre-forgeheart-berserker', 2], ['pyre-furnace-volley', 1], ['pyre-vorrak-ember-tithe', 1],
+      ['pyre-zenith-brand', 1], ['pyre-forgeheart-berserker', 2], ['pyre-vorrak-ember-tithe', 1],
       ['pyre-ignatra-crucible-queen', 1],
-      ['gild-gilded-lancer', 2], ['gild-claimwright-paladin', 2], ['gild-solar-decree', 2], ['gild-gleam-of-favor', 2],
+      ['gild-halo-warden', 2], ['gild-gilded-lancer', 2], ['gild-claimwright-paladin', 2], ['gild-solar-decree', 2],
       ['gild-solenne-gilt-sovereign', 1],
+      ['unb-hourglass-drifter', 1], ['unb-gnomon-engine', 1],
     ]),
   },
 ];

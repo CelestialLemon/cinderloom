@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   IllegalActionError,
+  OPENING_HAND,
+  RADIANCE_TO_WIN,
   STARTER_DECKS,
   applyAction,
   createGame,
@@ -30,15 +32,15 @@ describe('rng', () => {
 });
 
 describe('game creation & mulligan', () => {
-  it('deals 4 cards to P1 and 5 cards + 1 surgeLoom to P2, in mulligan phase', () => {
+  it('deals 4 cards to each player with no starting surgeLoom, in mulligan phase', () => {
     const s = createGame({ seed: 1, decks: decks() });
     expect(s.phase).toBe('mulligan');
-    expect(s.players[0].hand).toHaveLength(4);
-    expect(s.players[1].hand).toHaveLength(5);
-    expect(s.players[0].deck).toHaveLength(20);
-    expect(s.players[1].deck).toHaveLength(19);
-    expect(s.players[1].surgeLoom).toBe(1);
-    expect(s.players[0].surgeLoom).toBe(0);
+    expect(OPENING_HAND).toEqual({ 0: 4, 1: 4 });
+    for (const p of s.players) {
+      expect(p.hand).toHaveLength(4);
+      expect(p.deck).toHaveLength(20);
+      expect(p.surgeLoom).toBe(0);
+    }
     for (const p of s.players) {
       expect(p.maxLoom).toBe(1);
       expect(p.currentLoom).toBe(1);
@@ -73,17 +75,17 @@ describe('game creation & mulligan', () => {
     const kept = s.players[1].hand.slice(3).map((c) => c.instanceId);
     const r = applyAction(s, { type: 'mulligan', playerIndex: 1, cardInstanceIds: toss });
     const p = r.state.players[1];
-    expect(p.hand).toHaveLength(5);
-    expect(p.deck).toHaveLength(19);
+    expect(p.hand).toHaveLength(4);
+    expect(p.deck).toHaveLength(20);
     for (const id of kept) expect(p.hand.some((c) => c.instanceId === id)).toBe(true);
-    expect(p.surgeLoom).toBe(1);
+    expect(p.surgeLoom).toBe(0);
     expect(r.state.phase).toBe('mulligan');
     expect(types(r.events).filter((t) => t === 'CARD_DRAWN')).toHaveLength(3);
     expect(() => applyAction(r.state, { type: 'mulligan', playerIndex: 1, cardInstanceIds: [] })).toThrow(/already/);
     expect(() => applyAction(r.state, { type: 'mulligan', playerIndex: 0, cardInstanceIds: ['nope'] })).toThrow(/not in hand/);
   });
 
-  it('starts Turn 1 after both mulligans: P1 has 4 cards (no first-turn draw) and P2 keeps its surge', () => {
+  it('starts Turn 1 after both mulligans: P1 skips the first draw (4 cards, 1 Loom); P2 draws on its first turn (5 cards, 1 Loom)', () => {
     let s = createGame({ seed: 3, decks: decks() });
     s = applyAction(s, { type: 'mulligan', playerIndex: 1, cardInstanceIds: [] }).state;
     const r = applyAction(s, { type: 'mulligan', playerIndex: 0, cardInstanceIds: [] });
@@ -95,14 +97,14 @@ describe('game creation & mulligan', () => {
     expect(s.roundNumber).toBe(1);
     expect(s.players[0].hand).toHaveLength(4);
     expect(s.players[0].currentLoom).toBe(1);
-    expect(s.players[1].surgeLoom).toBe(1);
-    expect(s.players[1].hand).toHaveLength(5);
+    expect(s.players[1].surgeLoom).toBe(0);
+    expect(s.players[1].hand).toHaveLength(4);
 
     const r2 = applyAction(s, { type: 'end_turn' });
     const p2 = r2.state.players[1];
     expect(r2.state.activePlayer).toBe(1);
-    expect(p2.hand).toHaveLength(6);
-    expect(p2.currentLoom).toBe(2);
+    expect(p2.hand).toHaveLength(5);
+    expect(p2.currentLoom).toBe(1);
     expect(p2.surgeLoom).toBe(0);
     expect(r2.state.dial).toBe('dawn');
   });
@@ -476,6 +478,41 @@ describe('combat', () => {
     expect(types(r.events)).toEqual(expect.arrayContaining(['COMBAT_STRIKE', 'UNIT_DAMAGED', 'UNIT_DIED']));
   });
 
+  it('non-Quickblade combat: counter-damage breaks Aegis BEFORE On Death triggers resolve', () => {
+    const s = sandbox();
+    s.dial = 'dawn';
+    const lancer = place(s, 'gild-gilded-lancer', 0, 'crown', 'vanguard'); // 3/2 Aegis
+    const zealot = place(s, 'pyre-cinderwake-zealot', 1, 'crown', 'vanguard'); // 3/2, On Death: 2 dmg to enemy Vanguard here
+    const r = act(s, { type: 'strike', unitId: lancer.instanceId, targetUnitId: zealot.instanceId });
+    const ev = r.events;
+    const aegisIdx = ev.findIndex((e) => e.type === 'AEGIS_BROKEN' && e.unitId === lancer.instanceId);
+    const zealotDeathIdx = ev.findIndex((e) => e.type === 'UNIT_DIED' && e.unitId === zealot.instanceId);
+    const lancerHitIdx = ev.findIndex((e) => e.type === 'UNIT_DAMAGED' && e.unitId === lancer.instanceId && e.amount === 2);
+    expect(aegisIdx).toBeGreaterThan(-1);
+    expect(zealotDeathIdx).toBeGreaterThan(aegisIdx);
+    // The Aegis was spent on the 3 combat damage, so the 2 On-Death damage lands and kills the Lancer.
+    expect(lancerHitIdx).toBeGreaterThan(zealotDeathIdx);
+    expect(ev.find((e) => e.type === 'AEGIS_BROKEN' && e.unitId === lancer.instanceId)).toBeDefined();
+    expect(unit(r.state, zealot.instanceId)).toBeNull();
+    expect(unit(r.state, lancer.instanceId)).toBeNull();
+    // Both combat hits are applied before any death resolves.
+    const firstDeath = ev.findIndex((e) => e.type === 'UNIT_DIED');
+    const combatHits = ev.filter((e, i) => i < firstDeath && (e.type === 'UNIT_DAMAGED' || e.type === 'AEGIS_BROKEN'));
+    expect(combatHits.some((e) => e.type === 'UNIT_DAMAGED' && e.unitId === zealot.instanceId)).toBe(true);
+    expect(combatHits.some((e) => e.type === 'AEGIS_BROKEN' && e.unitId === lancer.instanceId)).toBe(true);
+  });
+
+  it('simultaneous combat: counter-damage and On Death damage both land on the attacker', () => {
+    const s = sandbox();
+    s.dial = 'dawn';
+    const a = place(s, 'unb-shardglass-golem', 0, 'crown', 'vanguard'); // 4/4
+    const z = place(s, 'pyre-cinderwake-zealot', 1, 'crown', 'vanguard'); // 3/2
+    const r = act(s, { type: 'strike', unitId: a.instanceId, targetUnitId: z.instanceId });
+    // 3 counter-damage then 2 On Death = 5 > 4 vitality.
+    expect(unit(r.state, a.instanceId)).toBeNull();
+    expect(unit(r.state, z.instanceId)).toBeNull();
+  });
+
   it('Quickblade kills first and takes no counter-damage', () => {
     const s = sandbox();
     const a = place(s, 'unb-relic-hound', 0, 'crown', 'vanguard'); // 3/2 quickblade
@@ -687,9 +724,13 @@ describe('deck & hand limits', () => {
 });
 
 describe('victory', () => {
-  it('ends the game immediately when a Claim reaches 15 Radiance', () => {
+  it('targets 18 Radiance', () => {
+    expect(RADIANCE_TO_WIN).toBe(18);
+  });
+
+  it('ends the game immediately when a Claim reaches RADIANCE_TO_WIN', () => {
     const s = sandbox();
-    s.players[0].radiance = 13;
+    s.players[0].radiance = RADIANCE_TO_WIN - 2;
     const v = place(s, 'unb-relic-hound', 0, 'verdant', 'vanguard');
     const w = place(s, 'unb-relic-hound', 0, 'crown', 'vanguard');
     const r = act(s, { type: 'claim', unitId: v.instanceId });
@@ -702,19 +743,19 @@ describe('victory', () => {
 
   it('ends the game mid end-of-turn scoring without starting the next turn', () => {
     const s = sandbox();
-    s.players[0].radiance = 14;
+    s.players[0].radiance = RADIANCE_TO_WIN - 1;
     place(s, 'unb-prism-wisp', 0, 'verdant', 'vanguard');
     place(s, 'unb-prism-wisp', 0, 'crown', 'vanguard');
     const r = act(s, { type: 'end_turn' });
     expect(r.state.winner).toBe(0);
-    expect(r.state.players[0].radiance).toBe(15);
+    expect(r.state.players[0].radiance).toBe(RADIANCE_TO_WIN);
     expect(types(r.events)).not.toContain('TURN_STARTED');
     expect(r.state.activePlayer).toBe(0);
   });
 
   it('fatigue can hand the opponent the win', () => {
     const s = sandbox();
-    s.players[0].radiance = 14;
+    s.players[0].radiance = RADIANCE_TO_WIN - 1;
     s.players[1].deck = [];
     const r = act(s, { type: 'end_turn' });
     expect(r.state.winner).toBe(0);

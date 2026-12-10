@@ -5,11 +5,12 @@
 // state plus the ordered list of events. All randomness comes from the seeded
 // mulberry32 state stored in `GameState.rngState`.
 //
-// Turn 1 rule: the starting player (index 0) skips the turn-start draw on the
-// very first turn of the game, so they begin Turn 1 with 4 cards (after
-// mulligan). Player 2 keeps their starting `surgeLoom = 1` untouched until
-// their own first turn, where it converts into +1 currentLoom (2 Loom total)
-// and they draw normally (5 → 6 cards).
+// Turn 1 rule: both players are dealt 4 cards. The starting player (index 0)
+// skips the turn-start draw on the very first turn of the game, so they begin
+// Turn 1 with 4 cards and 1 Loom. Player 2 draws normally on their first turn,
+// beginning it with 5 cards and 1 Loom. Neither seat gets starting surgeLoom;
+// the single extra card is the whole second-seat compensation (tuned in
+// M2-Tune: the old 4/5 split + P2 surgeLoom gave P2 ~68% of wins).
 
 import { getCard, hasCard } from './cards';
 import {
@@ -18,11 +19,13 @@ import {
   drawCards,
   findUnit,
   gainRadiance,
+  getEffectiveArmor,
   getEffectivePower,
   hasKeyword,
   healUnit,
   isOver,
   isUnitReady,
+  killUnit,
   listUnits,
   opponentOf,
   relocateUnit,
@@ -82,7 +85,7 @@ function makeContext(state: GameState): EffectContext {
 
 /**
  * Create a new game in the `mulligan` phase. Decks are shuffled with the seed;
- * player 0 draws 4 cards, player 1 draws 5 and starts with 1 surgeLoom.
+ * both players draw OPENING_HAND (4) cards and start with 1 Loom, 0 surgeLoom.
  * Deck legality is not enforced here (see validateDeck) so tests and
  * puzzles may use arbitrary lists; unknown card ids throw.
  */
@@ -111,7 +114,6 @@ export function createGame(opts: CreateGameOptions): GameState {
   const ctx = makeContext(state);
   drawCards(ctx, 0, OPENING_HAND[0]);
   drawCards(ctx, 1, OPENING_HAND[1]);
-  state.players[1].surgeLoom = 1;
   return state;
 }
 
@@ -394,10 +396,39 @@ export function getLegalActions(state: GameState): GameAction[] {
 
 // ---------------------------------------------------------------- transitions
 
+const cloneUnit = (u: UnitState | null): UnitState | null => (u ? { ...u, keywords: [...u.keywords] } : null);
+const cloneCards = (cards: CardInstance[]): CardInstance[] => cards.map((c) => ({ ...c }));
+
+/** Fast deep clone of a GameState (equivalent to structuredClone for this plain-data shape). */
+export function cloneState(state: GameState): GameState {
+  const players = state.players.map((p) => {
+    const board = {} as Board;
+    for (const shrine of SHRINES) board[shrine] = { vanguard: cloneUnit(p.board[shrine].vanguard), sanctum: cloneUnit(p.board[shrine].sanctum) };
+    return {
+      ...p,
+      deck: cloneCards(p.deck),
+      hand: cloneCards(p.hand),
+      discard: cloneCards(p.discard),
+      kindlePile: cloneCards(p.kindlePile),
+      board,
+      attunement: { ...p.attunement },
+    };
+  }) as [PlayerState, PlayerState];
+  return { ...state, players };
+}
+
 export function applyAction(state: GameState, action: GameAction): ActionResult {
   const reason = validateAction(state, action);
   if (reason) throw new IllegalActionError(`${action.type}: ${reason}`);
-  const draft: GameState = structuredClone(state);
+  return applyActionUnchecked(state, action);
+}
+
+/**
+ * Apply an action already known to be legal (e.g. one taken from getLegalActions)
+ * without re-validating it. Used by search-based AI; prefer applyAction elsewhere.
+ */
+export function applyActionUnchecked(state: GameState, action: GameAction): ActionResult {
+  const draft: GameState = cloneState(state);
   const ctx = makeContext(draft);
   resolve(ctx, action);
   return { state: draft, events: ctx.events };
@@ -537,10 +568,41 @@ function resolveStrike(ctx: EffectContext, unitId: string, targetUnitId: string)
   const defenderDamage = getEffectivePower(defender);
   const quickblade = hasKeyword(attacker, 'quickblade');
   ctx.events.push({ type: 'COMBAT_STRIKE', attackerId: unitId, defenderId: targetUnitId, attackerDamage, defenderDamage, quickblade });
-  dealDamage(ctx, targetUnitId, attackerDamage);
-  if (quickblade && !findUnit(s, targetUnitId)) return;
-  if (isOver(s)) return;
-  dealDamage(ctx, unitId, defenderDamage);
+
+  if (quickblade) {
+    // Quickblade: the attacker's blow fully resolves (including death triggers) first.
+    dealDamage(ctx, targetUnitId, attackerDamage);
+    if (!findUnit(s, targetUnitId) || isOver(s)) return;
+    if (!findUnit(s, unitId)) return;
+    dealDamage(ctx, unitId, defenderDamage);
+    return;
+  }
+
+  // Simultaneous combat: both blows land before any death / On Death trigger resolves.
+  applyCombatDamage(ctx, defender, attackerDamage);
+  applyCombatDamage(ctx, attacker, defenderDamage);
+  for (const u of [defender, attacker]) {
+    if (isOver(s)) return;
+    if (u.vitality <= 0) killUnit(ctx, u);
+  }
+}
+
+/** Armor → Aegis → Vitality, without resolving death (see resolveStrike). */
+function applyCombatDamage(ctx: EffectContext, u: UnitState, amount: number): void {
+  if (amount <= 0) return;
+  const afterArmor = Math.max(0, amount - getEffectiveArmor(u));
+  if (afterArmor <= 0) {
+    ctx.events.push({ type: 'UNIT_DAMAGED', unitId: u.instanceId, amount: 0, prevented: amount, vitality: u.vitality });
+    return;
+  }
+  if (hasKeyword(u, 'aegis')) {
+    u.keywords = u.keywords.filter((k) => k !== 'aegis');
+    ctx.events.push({ type: 'AEGIS_BROKEN', unitId: u.instanceId });
+    ctx.events.push({ type: 'UNIT_DAMAGED', unitId: u.instanceId, amount: 0, prevented: amount, vitality: u.vitality });
+    return;
+  }
+  u.vitality -= afterArmor;
+  ctx.events.push({ type: 'UNIT_DAMAGED', unitId: u.instanceId, amount: afterArmor, prevented: amount - afterArmor, vitality: u.vitality });
 }
 
 function resolveClaim(ctx: EffectContext, unitId: string): void {

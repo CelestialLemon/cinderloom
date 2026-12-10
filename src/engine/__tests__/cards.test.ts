@@ -346,6 +346,18 @@ describe('Tideglass cards', () => {
     expect(act(s, { type: 'play_spell', cardInstanceId: id }).state.players[0].hand.length).toBe(hand - 1 + 3);
   });
 
+  it('Chronomirror Echo and Dawnbell Chorister echoes turn the Sundial forward', () => {
+    const s = sb();
+    s.dial = 'dawn';
+    const k1 = act(s, { type: 'kindle', cardInstanceId: give(s, 0, 'tide-chronomirror-echo') });
+    expect(k1.state.dial).toBe('zenith');
+    expect(types(k1.events)).toContain('DIAL_TURNED');
+    const k2 = act(s, { type: 'kindle', cardInstanceId: give(s, 0, 'gild-dawnbell-chorister') });
+    expect(k2.state.dial).toBe('zenith');
+    expect(getCard('tide-chronomirror-echo').kindleText).toBe('Turn the Sundial forward one phase.');
+    expect(getCard('gild-dawnbell-chorister').kindleText).toBe('Turn the Sundial forward one phase.');
+  });
+
   it('Tidecaller Siren gains +1 Power whenever you cast a spell', () => {
     const s = sb();
     const siren = place(s, 'tide-tidecaller-siren', 0, 'crown', 'sanctum');
@@ -534,10 +546,16 @@ describe('Gildspire cards', () => {
     expect(act(s, { type: 'play_spell', cardInstanceId: id }).state.players[0].radiance).toBe(2);
   });
 
-  it('Seraph Channel and echo each grant 1 Radiance; Solenne grants 2 on deploy', () => {
+  it('Seraph Channel turns the Dial (granting 1 Radiance On Dial Turn); echo grants 1; Solenne grants 2 on deploy', () => {
     const s = sb();
+    s.dial = 'dawn';
     const ser = place(s, 'gild-seraph-of-ninefold-bells', 0, 'crown', 'sanctum');
-    expect(act(s, { type: 'channel', unitId: ser.instanceId }).state.players[0].radiance).toBe(1);
+    const ch = act(s, { type: 'channel', unitId: ser.instanceId });
+    expect(ch.state.dial).toBe('zenith');
+    expect(ch.state.players[0].radiance).toBe(1);
+    // Any other Dial turn (e.g. Dialwright's Key) also triggers the Seraph.
+    const key = act(s, { type: 'play_spell', cardInstanceId: give(s, 0, 'unb-dialwrights-key') });
+    expect(key.state.players[0].radiance).toBe(1);
     expect(act(s, { type: 'kindle', cardInstanceId: give(s, 0, 'gild-seraph-of-ninefold-bells') }).state.players[0].radiance).toBe(1);
     const sol = give(s, 0, 'gild-solenne-gilt-sovereign');
     const r = act(s, { type: 'play_unit', cardInstanceId: sol, shrine: 'cinder', slot: 'vanguard' });

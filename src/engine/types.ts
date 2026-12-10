@@ -29,11 +29,20 @@ export const ADJACENT_SHRINES: Readonly<Record<ShrineId, readonly ShrineId[]>> =
   cinder: ['crown'],
 };
 
-export const RADIANCE_TO_WIN = 15;
+/**
+ * Radiance needed to win. Tuned (M2-Tune) from 15 to 18 so matches run ~11
+ * turns: long enough for two Sundial cycles and 5–7 cost Mythics to land.
+ */
+export const RADIANCE_TO_WIN = 18;
 export const HAND_CAP = 8;
 export const DECK_SIZE = 24;
 export const MAX_LOOM_CAP = 8;
-export const OPENING_HAND: Readonly<Record<PlayerIndex, number>> = { 0: 4, 1: 5 };
+/**
+ * Opening hand size per seat (before mulligan). Both seats draw 4; the starting
+ * player (index 0) then skips their Turn 1 draw while player 2 draws normally on
+ * their first turn (5 cards). Neither seat gets bonus starting Loom.
+ */
+export const OPENING_HAND: Readonly<Record<PlayerIndex, number>> = { 0: 4, 1: 4 };
 
 export interface ArtSpec {
   motif: string;

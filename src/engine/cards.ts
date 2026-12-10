@@ -462,7 +462,7 @@ const tideglass: CardDef[] = [
     id: 'tide-chronomirror-echo', name: 'Chronomirror Echo', order: 'tideglass', type: 'spell', rarity: 'rare',
     cost: 3, attunementReq: 1, phaseTag: 'eclipse',
     abilityText: 'Draw 2 cards. If the Sundial is at Eclipse, draw 3 cards instead.',
-    echo: echo.draw(1),
+    echo: echo.turnDial(),
     flavorText: 'Look into the mirror at eclipse and it shows you what you have not yet done.',
     art: ['mirror', ...TIDE],
     effects: { spell: (ctx, a) => drawCards(ctx, a.player, ctx.state.dial === 'eclipse' ? 3 : 2) },
@@ -726,7 +726,7 @@ const gildspire: CardDef[] = [
     id: 'gild-dawnbell-chorister', name: 'Dawnbell Chorister', order: 'gildspire', type: 'unit', rarity: 'common',
     cost: 3, attunementReq: 1, power: 2, vitality: 4,
     abilityText: 'Channel: Each friendly unit at this Shrine gains +1 Power this turn.',
-    echo: echo.surge(1),
+    echo: echo.turnDial(),
     flavorText: 'One clear note, and every sword at the shrine rings with it.',
     art: ['chorister', ...GILD],
     effects: {
@@ -794,11 +794,14 @@ const gildspire: CardDef[] = [
   card({
     id: 'gild-seraph-of-ninefold-bells', name: 'Seraph of Ninefold Bells', order: 'gildspire', type: 'unit', rarity: 'mythic',
     cost: 5, attunementReq: 3, power: 3, vitality: 4,
-    abilityText: 'Channel: Gain 1 Radiance.',
+    abilityText: 'Channel: Turn the Sundial forward one phase. On Dial Turn: Gain 1 Radiance.',
     echo: echo.radiance(1),
     flavorText: 'Nine bells, nine hours, nine blessings tolled across the valley.',
     art: ['seraph', ...GILD],
-    effects: { channel: (ctx, a) => gainRadiance(ctx, a.player, 1, 'ability') },
+    effects: {
+      channel: (ctx) => turnDial(ctx),
+      dialTurn: (ctx, a) => gainRadiance(ctx, a.player, 1, 'ability'),
+    },
   }),
   card({
     id: 'gild-solenne-gilt-sovereign', name: 'Solenne, the Gilt Sovereign', order: 'gildspire', type: 'unit', rarity: 'mythic',

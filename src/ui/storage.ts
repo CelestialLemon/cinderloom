@@ -1,0 +1,156 @@
+// Cinderloom — local persistence for custom decks, match history and the
+// player's last Quick Battle selection. Every accessor is guarded so it is a
+// safe no-op outside the browser (SSR, Node, Vitest) or with storage blocked.
+
+export interface CustomDeck {
+  id: string;
+  name: string;
+  cards: string[];
+  updatedAt: number;
+  origin?: 'custom' | 'draft' | 'starter-copy';
+}
+
+export interface MatchRecord {
+  id: string;
+  timestamp: number;
+  playerDeckName: string;
+  wardenId: string;
+  won: boolean;
+  turns: number;
+  playerRadiance: number;
+  aiRadiance: number;
+  mode: 'quick' | 'draft';
+}
+
+export interface LastSelection {
+  deckId: string;
+  wardenId: string;
+}
+
+const KEYS = {
+  decks: 'cinderloom.customDecks.v1',
+  history: 'cinderloom.matchHistory.v1',
+  last: 'cinderloom.lastSelection.v1',
+} as const;
+
+/** Most recent matches kept on disk. */
+const MAX_HISTORY = 50;
+
+function storage(): Storage | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function readJson<T>(key: string): T | null {
+  const s = storage();
+  if (!s) return null;
+  try {
+    const raw = s.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeJson(key: string, value: unknown): void {
+  const s = storage();
+  if (!s) return;
+  try {
+    s.setItem(key, JSON.stringify(value));
+  } catch {
+    // Quota exceeded or storage disabled — persistence is best-effort.
+  }
+}
+
+const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+
+function isCustomDeck(v: unknown): v is CustomDeck {
+  if (!v || typeof v !== 'object') return false;
+  const d = v as Record<string, unknown>;
+  return typeof d.id === 'string' && typeof d.name === 'string' && isStringArray(d.cards) && typeof d.updatedAt === 'number';
+}
+
+function isMatchRecord(v: unknown): v is MatchRecord {
+  if (!v || typeof v !== 'object') return false;
+  const r = v as Record<string, unknown>;
+  return (
+    typeof r.id === 'string' &&
+    typeof r.timestamp === 'number' &&
+    typeof r.playerDeckName === 'string' &&
+    typeof r.wardenId === 'string' &&
+    typeof r.won === 'boolean' &&
+    typeof r.turns === 'number' &&
+    typeof r.playerRadiance === 'number' &&
+    typeof r.aiRadiance === 'number' &&
+    (r.mode === 'quick' || r.mode === 'draft')
+  );
+}
+
+// ---------------------------------------------------------------- decks
+
+/** Saved custom decks, most recently updated first. */
+export function loadCustomDecks(): CustomDeck[] {
+  const raw = readJson<unknown>(KEYS.decks);
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isCustomDeck).sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/** Insert or replace (by id) a custom deck. */
+export function saveCustomDeck(deck: CustomDeck): void {
+  const decks = loadCustomDecks().filter((d) => d.id !== deck.id);
+  decks.unshift({ ...deck, cards: [...deck.cards] });
+  writeJson(KEYS.decks, decks);
+}
+
+export function deleteCustomDeck(id: string): void {
+  writeJson(
+    KEYS.decks,
+    loadCustomDecks().filter((d) => d.id !== id),
+  );
+}
+
+// ---------------------------------------------------------------- history
+
+/** Match history, newest first. */
+export function loadMatchHistory(): MatchRecord[] {
+  const raw = readJson<unknown>(KEYS.history);
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isMatchRecord).sort((a, b) => b.timestamp - a.timestamp);
+}
+
+export function recordMatchResult(record: MatchRecord): void {
+  const history = loadMatchHistory().filter((r) => r.id !== record.id);
+  history.unshift(record);
+  writeJson(KEYS.history, history.slice(0, MAX_HISTORY));
+}
+
+/** Ids of every Warden the player has beaten at least once. */
+export function getDefeatedWardenIds(): string[] {
+  const ids = new Set<string>();
+  for (const r of loadMatchHistory()) if (r.won) ids.add(r.wardenId);
+  return [...ids];
+}
+
+// ---------------------------------------------------------------- last selection
+
+export function loadLastSelection(): LastSelection | null {
+  const raw = readJson<unknown>(KEYS.last);
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.deckId !== 'string' || typeof r.wardenId !== 'string') return null;
+  return { deckId: r.deckId, wardenId: r.wardenId };
+}
+
+export function saveLastSelection(sel: LastSelection): void {
+  writeJson(KEYS.last, { deckId: sel.deckId, wardenId: sel.wardenId });
+}
+
+/** Short random id for decks / match records. */
+export function makeId(prefix = 'id'): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}-${Date.now().toString(36)}-${rand}`;
+}
