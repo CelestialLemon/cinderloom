@@ -1,6 +1,6 @@
 // Cinderloom — the Battlefield: three Shrines, the Sundial, the hand dock and
 // a step-by-step AI playback controller. Fits a single desktop viewport.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import {
   ATTUNED_ORDERS,
   HAND_CAP,
@@ -40,9 +40,9 @@ import {
   type Warden,
 } from '../../engine';
 import { CardArtSvg, LoomIconSvg, ORDER_META, OrderEmblemSvg, RadianceIconSvg, SHRINE_COLORS, ShrineCrestSvg, WardenPortraitSvg, DialPhaseIconSvg } from '../../art';
-import { playEventsAudio, soundEngine } from '../../audio';
+import { musicEngine, soundEngine } from '../../audio';
 import { CardView } from '../components/CardView';
-import { BowIcon, FlameIcon, HeartIcon, PlayIcon, SearchIcon, ShieldIcon, SoundMutedIcon, SoundOnIcon, SparkIcon, SwordIcon } from '../components/UiIcons';
+import { BowIcon, FlameIcon, HeartIcon, PlayIcon, SearchIcon, ShieldIcon, SparkIcon, SwordIcon } from '../components/UiIcons';
 import { TIER_META } from '../hub/TitleHub';
 import { loadCoachPrefs, makeId, saveCoachPrefs, type CoachPrefs, type MatchRecord } from '../storage';
 import { learnedCoachTips, pickCoachTip, type CoachContext, type CoachTip } from './coach';
@@ -56,6 +56,11 @@ import {
   type EnemyReveal,
   type MatchStats,
 } from './chronicle';
+import { BattleSettingsButton } from './BattleSettings';
+import { fxAttr } from './fx/anchors';
+import { fxDirector, useFxHold } from './fx/director';
+import { AmbientBoard, FxOverlay } from './fx/FxLayer';
+import { useAnimMode } from './fx/settings';
 import { MatchSummaryModal } from './MatchSummaryModal';
 import { MulliganOverlay } from './MulliganOverlay';
 import { SundialWidget, DIAL_COLOR } from './SundialWidget';
@@ -105,6 +110,10 @@ const ME: PlayerIndex = 0;
 const FOE: PlayerIndex = 1;
 /** Pause before each Warden action (ms), so its turn can be followed step by step. */
 const AI_DELAY: Readonly<Record<1 | 2, number>> = { 1: 750, 2: 300 };
+/** Breath after a Warden action's animations finish before its next move (ms). */
+const AI_FX_GAP: Readonly<Record<1 | 2, number>> = { 1: 320, 2: 110 };
+/** Animation time scale for the Warden's turn at each playback speed. */
+const AI_FX_SCALE: Readonly<Record<1 | 2, number>> = { 1: 1, 2: 0.6 };
 /** Delay per Warden action while the player has skipped the rest of its turn. */
 const AI_SKIP_DELAY = 30;
 /** Safety valve: force the AI to end its turn after this many actions. */
@@ -128,11 +137,13 @@ function channelDescription(state: GameState, u: UnitState): string {
 
 // ---------------------------------------------------------------- small HUD pieces
 
-function RadianceBar({ value, tone, callouts, compact }: { value: number; tone: 'player' | 'enemy'; callouts: Callout[]; compact?: boolean }) {
-  const pct = Math.min(100, (value / RADIANCE_TO_WIN) * 100);
+function RadianceBar({ value, seat, tone, callouts, compact }: { value: number; seat: PlayerIndex; tone: 'player' | 'enemy'; callouts: Callout[]; compact?: boolean }) {
+  // The bar and number lag behind while Radiance motes are in flight (the title always tells the truth).
+  const shown = useFxHold(`radiance:${seat}`, value);
+  const pct = Math.min(100, (shown / RADIANCE_TO_WIN) * 100);
   const fill = tone === 'player' ? 'linear-gradient(90deg,#a8822f,#fcd34d,#fff1c7)' : 'linear-gradient(90deg,#7f1d1d,#e11d48,#fda4af)';
   return (
-    <div className={`relative flex items-center gap-1.5 ${compact ? 'w-[180px]' : 'w-[210px]'}`} title={`${value} / ${RADIANCE_TO_WIN} Radiance`}>
+    <div className={`relative flex items-center gap-1.5 ${compact ? 'w-[180px]' : 'w-[210px]'}`} title={`${value} / ${RADIANCE_TO_WIN} Radiance`} {...fxAttr.radiance(seat)}>
       <RadianceIconSvg className={`h-5 w-5 shrink-0 ${tone === 'player' ? 'text-amber-300' : 'text-rose-300'}`} />
       <div className="relative h-3 flex-1 overflow-hidden rounded-full border border-black/60 bg-black/60 shadow-inner">
         <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct}%`, background: fill }} />
@@ -140,8 +151,8 @@ function RadianceBar({ value, tone, callouts, compact }: { value: number; tone: 
           <span key={i} className="absolute top-0 h-full w-px bg-black/40" style={{ left: `${((i + 1) / RADIANCE_TO_WIN) * 100}%` }} />
         ))}
       </div>
-      <span className="w-[46px] shrink-0 text-right font-display text-[13px] font-bold text-[#f3ead8]">
-        {value}
+      <span className="w-[46px] shrink-0 origin-right text-right font-display text-[13px] font-bold text-[#f3ead8]" {...fxAttr.radianceNum(seat)}>
+        {shown}
         <span className="text-[10px] text-[#8a7f6c]">/{RADIANCE_TO_WIN}</span>
       </span>
       {callouts.map((c, i) =>
@@ -161,14 +172,18 @@ function RadianceBar({ value, tone, callouts, compact }: { value: number; tone: 
   );
 }
 
-function LoomOrbs({ player }: { player: PlayerState }) {
-  const total = Math.min(MAX_LOOM_CAP + 3, Math.max(player.maxLoom, player.currentLoom));
+function LoomOrbs({ player, seat }: { player: PlayerState; seat: PlayerIndex }) {
+  // Kindling holds the old Loom on screen until its embers reach the gauge.
+  const [current, max] = useFxHold<[number, number]>(`loom:${seat}`, [player.currentLoom, player.maxLoom]);
+  const total = Math.min(MAX_LOOM_CAP + 3, Math.max(max, current));
   return (
     <div className="flex items-center gap-1" title={`Loom ${player.currentLoom} / ${player.maxLoom}${player.surgeLoom ? ` · +${player.surgeLoom} Surge next turn` : ''}`}>
-      <LoomIconSvg className="h-4 w-4 shrink-0 text-cyan-300" />
+      <span className="inline-flex shrink-0" {...fxAttr.loom(seat)}>
+        <LoomIconSvg className="h-4 w-4 shrink-0 text-cyan-300" />
+      </span>
       <div className="flex items-center gap-[3px]">
         {Array.from({ length: total }, (_, i) => {
-          const filled = i < player.currentLoom;
+          const filled = i < current;
           return (
             <span
               key={i}
@@ -183,20 +198,20 @@ function LoomOrbs({ player }: { player: PlayerState }) {
         })}
       </div>
       <span className="font-display text-[12px] font-bold text-cyan-100">
-        {player.currentLoom}/{player.maxLoom}
+        {current}/{max}
       </span>
       {player.surgeLoom > 0 && <span className="rounded-full border border-cyan-200/60 bg-cyan-500/20 px-1.5 text-[9.5px] font-bold text-cyan-100">+{player.surgeLoom} Surge</span>}
     </div>
   );
 }
 
-function AttunementGems({ player, small }: { player: PlayerState; small?: boolean }) {
+function AttunementGems({ player, seat, small }: { player: PlayerState; seat: PlayerIndex; small?: boolean }) {
   return (
     <div className="flex items-center gap-1.5" title="Order Attunement (raised by Kindling cards of that Order)">
       {ATTUNED_ORDERS.map((o) => {
         const n = player.attunement[o];
         return (
-          <span key={o} className={`flex items-center gap-0.5 ${n === 0 ? 'opacity-35' : ''}`} title={`${ORDER_META[o].name} Attunement ${n}`}>
+          <span key={o} className={`flex items-center gap-0.5 ${n === 0 ? 'opacity-35' : ''}`} title={`${ORDER_META[o].name} Attunement ${n}`} {...fxAttr.attune(seat, o)}>
             <OrderEmblemSvg order={o} className={small ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
             <span className="font-display text-[11px] font-bold" style={{ color: ORDER_META[o].accent }}>
               {n}
@@ -493,7 +508,6 @@ export function BattlefieldScreen({
   const [hover, setHover] = useState<InspectRef | null>(null);
   const [pinned, setPinned] = useState<InspectRef | null>(null);
   const [speed, setSpeed] = useState<1 | 2>(1);
-  const [muted, setMuted] = useState(() => soundEngine.isMuted());
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [pileTab, setPileTab] = useState<PileTab | null>(null);
   const [showSummary, setShowSummary] = useState(false);
@@ -524,10 +538,15 @@ export function BattlefieldScreen({
     timersRef.current.add(t);
   }, []);
 
-  /** Fold one action's result into the screen: audio, chronicle, callouts, stats. */
+  /**
+   * Fold one action's result into the screen: FX + audio, chronicle, callouts,
+   * stats. The FX director snapshots the pre-action DOM here and plays the
+   * timeline after React commits (see the layout effect below); the game state
+   * itself is never delayed, so input stays live.
+   */
   const commit = useCallback(
-    (before: GameState, res: ActionResult) => {
-      playEventsAudio(res.events, { perspective: ME });
+    (before: GameState, res: ActionResult, fx: { instant?: boolean; scale?: number } = {}) => {
+      fxDirector.prepare(before, res.events, { perspective: ME, instant: fx.instant, scale: fx.scale });
       const batch = describeEvents(res.events, before, res.state, idRef.current, { names: ['You', warden.name], perspective: ME });
       idRef.current = batch.nextId;
       setGame(res.state);
@@ -542,6 +561,24 @@ export function BattlefieldScreen({
     },
     [warden.name, later],
   );
+
+  // Play the prepared FX timeline once the post-action DOM is laid out (before paint).
+  useLayoutEffect(() => {
+    fxDirector.run();
+  }, [game]);
+  // Leaving the battle (or a rematch remount) drops every in-flight effect.
+  useEffect(() => () => fxDirector.settle(), []);
+
+  const animMode = useAnimMode();
+
+  // Ambient music follows the Sundial; it only starts after a user gesture.
+  useEffect(() => {
+    musicEngine.start(game.dial);
+    return () => musicEngine.stop();
+  }, []);
+  useEffect(() => {
+    musicEngine.setMood(game.dial);
+  }, [game.dial]);
 
   const myTurn = game.phase === 'playing' && game.activePlayer === ME;
   const legal = useMemo<GameAction[]>(() => (myTurn ? getLegalActions(game) : []), [game, myTurn]);
@@ -577,6 +614,9 @@ export function BattlefieldScreen({
     if (game.activePlayer === ME) aiStepRef.current = 0;
     if (game.phase !== 'playing' || game.activePlayer !== FOE) return;
     let cancelled = false;
+    const skipping = skipTurn === game.turnNumber;
+    // Let the previous move's animations land before the Warden acts again.
+    const wait = skipping ? AI_SKIP_DELAY : Math.max(AI_DELAY[speed], fxDirector.remainingMs() + AI_FX_GAP[speed]);
     const timer = setTimeout(() => {
       if (cancelled) return;
       aiStepRef.current += 1;
@@ -589,8 +629,8 @@ export function BattlefieldScreen({
         }
       }
       const res = tryApplyAction(game, action) ?? tryApplyAction(game, { type: 'end_turn' });
-      if (res && !cancelled) commit(game, res);
-    }, skipTurn === game.turnNumber ? AI_SKIP_DELAY : AI_DELAY[speed]);
+      if (res && !cancelled) commit(game, res, skipping ? { instant: true } : { scale: AI_FX_SCALE[speed] });
+    }, wait);
     return () => {
       cancelled = true;
       clearTimeout(timer);
@@ -617,7 +657,8 @@ export function BattlefieldScreen({
   useEffect(() => {
     if (game.phase !== 'gameover') return;
     setSelection({ kind: 'none' });
-    const t = setTimeout(() => setShowSummary(true), 1100);
+    // Let the final scoring beat (motes, Triad beams) land before the summary.
+    const t = setTimeout(() => setShowSummary(true), Math.max(1100, fxDirector.remainingMs() + 700));
     return () => clearTimeout(t);
   }, [game.phase]);
 
@@ -773,10 +814,12 @@ export function BattlefieldScreen({
     return null;
   };
 
+  // In Full animation mode the FX layer draws damage numbers, Blocked, Aegis and deaths itself.
+  const fxOwnsTone = (tone: UnitCallout['tone']): boolean => animMode === 'full' && (tone === 'damage' || tone === 'blocked' || tone === 'aegis' || tone === 'death');
   const unitCallouts = (unitId: string): UnitCallout[] =>
-    callouts.filter((c): c is UnitCallout => c.kind === 'unit' && c.unitId === unitId && c.tone !== 'death');
+    callouts.filter((c): c is UnitCallout => c.kind === 'unit' && c.unitId === unitId && c.tone !== 'death' && !fxOwnsTone(c.tone));
   const deathCallouts = (owner: PlayerIndex, shrine: ShrineId, slot: SlotId): UnitCallout[] =>
-    callouts.filter((c): c is UnitCallout => c.kind === 'unit' && c.tone === 'death' && c.pos?.owner === owner && c.pos.shrine === shrine && c.pos.slot === slot);
+    callouts.filter((c): c is UnitCallout => c.kind === 'unit' && c.tone === 'death' && !fxOwnsTone(c.tone) && c.pos?.owner === owner && c.pos.shrine === shrine && c.pos.slot === slot);
 
   const playerLeadsAll = SHRINES.every((s) => getShrinePower(game, ME, s) > getShrinePower(game, FOE, s));
   const foeLeadsAll = SHRINES.every((s) => getShrinePower(game, FOE, s) > getShrinePower(game, ME, s));
@@ -983,6 +1026,7 @@ export function BattlefieldScreen({
     return (
       <div
         key={shrine}
+        {...fxAttr.shrine(shrine)}
         className={`relative flex min-h-0 min-w-0 flex-col gap-1 overflow-visible rounded-xl border p-1.5 transition-shadow ${scored ? 'shadow-[0_0_24px_-4px_rgba(252,211,77,0.7)]' : ''}`}
         style={{
           borderColor: `${SHRINE_COLORS[shrine].accent}33`,
@@ -993,7 +1037,7 @@ export function BattlefieldScreen({
           <ShrineCrestSvg shrine={shrine} variant="watermark" className="h-3/5 w-3/5 opacity-[0.07]" />
         </div>
         {/* Header */}
-        <div className="relative flex h-[44px] shrink-0 flex-col justify-center gap-0.5 rounded-lg bg-black/35 px-1.5">
+        <div className="relative flex h-[44px] shrink-0 flex-col justify-center gap-0.5 rounded-lg bg-black/35 px-1.5" {...fxAttr.shrineHead(shrine)}>
           <div className="flex items-center gap-1.5">
             <ShrineCrestSvg shrine={shrine} className="h-6 w-6 shrink-0" />
             <span className="min-w-0 flex-1 truncate font-display text-[12px] font-bold tracking-wider text-[#fbf3e0]">{SHRINE_NAMES[shrine]}</span>
@@ -1027,8 +1071,8 @@ export function BattlefieldScreen({
           </div>
         </div>
         {/* Slots */}
-        <div className="relative min-h-0 flex-1">{renderEnemySlot(shrine, 'sanctum')}</div>
-        <div className="relative min-h-0 flex-1">{renderEnemySlot(shrine, 'vanguard')}</div>
+        <div className="relative min-h-0 flex-1" {...fxAttr.slot(FOE, shrine, 'sanctum')}>{renderEnemySlot(shrine, 'sanctum')}</div>
+        <div className="relative min-h-0 flex-1" {...fxAttr.slot(FOE, shrine, 'vanguard')}>{renderEnemySlot(shrine, 'vanguard')}</div>
         {nexusTarget ? (
           <button
             type="button"
@@ -1050,8 +1094,8 @@ export function BattlefieldScreen({
             <span className="h-px flex-1" style={{ background: `linear-gradient(90deg, ${SHRINE_COLORS[shrine].accent}66, transparent)` }} />
           </div>
         )}
-        <div className="relative min-h-0 flex-1">{renderPlayerSlot(shrine, 'vanguard')}</div>
-        <div className="relative min-h-0 flex-1">{renderPlayerSlot(shrine, 'sanctum')}</div>
+        <div className="relative min-h-0 flex-1" {...fxAttr.slot(ME, shrine, 'vanguard')}>{renderPlayerSlot(shrine, 'vanguard')}</div>
+        <div className="relative min-h-0 flex-1" {...fxAttr.slot(ME, shrine, 'sanctum')}>{renderPlayerSlot(shrine, 'sanctum')}</div>
       </div>
     );
   };
@@ -1083,7 +1127,12 @@ export function BattlefieldScreen({
               </span>
             )}
           </span>
-          <ActionButton onClick={() => setSkipTurn(game.turnNumber)} disabled={skipping} title="Play out the rest of the Warden's turn instantly (everything still goes to the Battle Chronicle)">
+          <ActionButton
+            onClick={() => {
+              fxDirector.settle();
+              setSkipTurn(game.turnNumber);
+            }}
+            disabled={skipping} title="Play out the rest of the Warden's turn instantly (everything still goes to the Battle Chronicle)">
             {skipping ? 'Skipping…' : 'Skip ▸▸'}
           </ActionButton>
         </>
@@ -1228,10 +1277,11 @@ export function BattlefieldScreen({
   const tier = TIER_META[warden.tier];
 
   return (
-    <div className="relative flex h-screen w-full flex-col overflow-hidden text-[#f3ead8] select-none">
+    <div className="relative flex h-screen w-full flex-col overflow-hidden text-[#f3ead8] select-none" data-fx-mode={animMode}>
+      <FxOverlay />
       {/* ============================ Enemy HUD */}
       <header className="relative z-20 flex h-[52px] shrink-0 items-center gap-3 border-b border-[rgba(201,162,75,0.25)] bg-gradient-to-b from-[#1d1018] to-[#120d13] px-3">
-        <div className={`h-10 w-10 shrink-0 overflow-hidden rounded-full border-2 ${!myTurn && game.phase === 'playing' ? 'border-rose-400 shadow-[0_0_14px_rgba(244,63,94,0.7)]' : 'border-rose-300/30'}`}>
+        <div className={`h-10 w-10 shrink-0 overflow-hidden rounded-full border-2 ${!myTurn && game.phase === 'playing' ? 'border-rose-400 shadow-[0_0_14px_rgba(244,63,94,0.7)]' : 'border-rose-300/30'}`} {...fxAttr.origin(FOE)}>
           <WardenPortraitSvg warden={warden.id} className="h-full w-full" />
         </div>
         <div className="flex min-w-0 flex-col leading-tight">
@@ -1240,9 +1290,9 @@ export function BattlefieldScreen({
             {tier.label}
           </span>
         </div>
-        <RadianceBar value={foe.radiance} tone="enemy" callouts={callouts.filter((c) => c.kind === 'radiance' && c.player === FOE)} compact />
-        <LoomOrbs player={foe} />
-        <AttunementGems player={foe} small />
+        <RadianceBar value={foe.radiance} seat={FOE} tone="enemy" callouts={animMode === 'full' ? [] : callouts.filter((c) => c.kind === 'radiance' && c.player === FOE)} compact />
+        <LoomOrbs player={foe} seat={FOE} />
+        <AttunementGems player={foe} seat={FOE} small />
         <div className="flex items-center gap-1">
           <PileCount label="Hand" value={foe.hand.length} title={`${warden.name}'s hand (max ${HAND_CAP})`} />
           <PileCount label="Deck" value={foe.deck.length} />
@@ -1266,17 +1316,7 @@ export function BattlefieldScreen({
           <IconButton onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))} title={`AI speed ${speed}x (click to toggle the Warden's playback speed)`} active={speed === 2}>
             {speed}x
           </IconButton>
-          <IconButton
-            onClick={() => {
-              const next = !muted;
-              soundEngine.setMuted(next);
-              setMuted(next);
-              if (!next) soundEngine.resume();
-            }}
-            title={muted ? 'Unmute sound' : 'Mute sound'}
-          >
-            {muted ? <SoundMutedIcon className="h-4 w-4" /> : <SoundOnIcon className="h-4 w-4" />}
-          </IconButton>
+          <BattleSettingsButton />
           <IconButton
             onClick={() => updateCoach((c) => (c.enabled ? { ...c, enabled: false } : { enabled: true, seen: [] }))}
             title={coach.enabled ? 'Hide first-match tips' : 'Show first-match tips again'}
@@ -1309,7 +1349,7 @@ export function BattlefieldScreen({
       <main className="relative flex min-h-0 flex-1 gap-2.5 px-3 py-2">
         {/* Left rail */}
         <aside className="flex w-[188px] shrink-0 flex-col gap-2">
-          <div className="panel-brass shrink-0 rounded-xl px-2 pt-2 pb-1.5">
+          <div className="panel-brass shrink-0 rounded-xl px-2 pt-2 pb-1.5" {...fxAttr.dial()}>
             <SundialWidget dial={game.dial} roundNumber={Math.max(1, game.roundNumber)} turnNumber={Math.max(1, game.turnNumber)} />
           </div>
           <div
@@ -1344,7 +1384,8 @@ export function BattlefieldScreen({
         </aside>
 
         {/* Board */}
-        <section className="relative grid min-w-0 flex-1 grid-cols-3 gap-2.5">
+        <section className="relative grid min-w-0 flex-1 grid-cols-3 gap-2.5" {...fxAttr.board()}>
+          <AmbientBoard dial={game.dial} mode={animMode} />
           {SHRINES.map(renderShrine)}
           {banner && (
             <div
@@ -1442,12 +1483,12 @@ export function BattlefieldScreen({
       {/* ============================ Player dock */}
       <footer className="relative z-30 flex shrink-0 flex-col border-t border-[rgba(201,162,75,0.3)] bg-gradient-to-b from-[#16121b] to-[#0d0b10]">
         <div className="relative z-10 flex h-[44px] items-center gap-3 px-3" data-testid="player-status-bar">
-          <div className={`h-9 w-9 shrink-0 overflow-hidden rounded-full border-2 ${myTurn ? 'border-amber-300 shadow-[0_0_12px_rgba(252,211,77,0.7)]' : 'border-amber-200/30'}`}>
+          <div className={`h-9 w-9 shrink-0 overflow-hidden rounded-full border-2 ${myTurn ? 'border-amber-300 shadow-[0_0_12px_rgba(252,211,77,0.7)]' : 'border-amber-200/30'}`} {...fxAttr.origin(ME)}>
             <WardenPortraitSvg warden="player" className="h-full w-full" />
           </div>
-          <RadianceBar value={me.radiance} tone="player" callouts={callouts.filter((c) => c.kind === 'radiance' && c.player === ME)} />
-          <LoomOrbs player={me} />
-          <AttunementGems player={me} />
+          <RadianceBar value={me.radiance} seat={ME} tone="player" callouts={animMode === 'full' ? [] : callouts.filter((c) => c.kind === 'radiance' && c.player === ME)} />
+          <LoomOrbs player={me} seat={ME} />
+          <AttunementGems player={me} seat={ME} />
           <button
             type="button"
             disabled={!myTurn || me.hasKindledThisTurn || me.hand.length === 0}
@@ -1502,6 +1543,7 @@ export function BattlefieldScreen({
             return (
               <div
                 key={c.instanceId}
+                {...fxAttr.hand(c.instanceId)}
                 className={`relative transition-transform duration-150 hover:z-30 hover:-translate-y-2 ${selected ? 'z-20 -translate-y-2' : ''}`}
                 style={{ marginLeft: i === 0 ? 0 : overlap, zIndex: selected ? 25 : undefined }}
               >

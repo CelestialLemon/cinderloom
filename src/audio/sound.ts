@@ -20,7 +20,13 @@ export type SoundEffect =
   | 'triad'
   | 'victory'
   | 'defeat'
-  | 'uiClick';
+  | 'uiClick'
+  | 'mote'
+  | 'slash'
+  | 'impact'
+  | 'death'
+  | 'plant'
+  | 'triadSwell';
 
 export const SOUND_EFFECTS: readonly SoundEffect[] = [
   'cardDraw',
@@ -40,6 +46,12 @@ export const SOUND_EFFECTS: readonly SoundEffect[] = [
   'victory',
   'defeat',
   'uiClick',
+  'mote',
+  'slash',
+  'impact',
+  'death',
+  'plant',
+  'triadSwell',
 ];
 
 const STORAGE_MUTED = 'cinderloom.sfx.muted';
@@ -141,6 +153,14 @@ export class SoundEngine {
     this.volume = clamp01(vol);
     writeStored(STORAGE_VOLUME, String(this.volume));
     this.applyGain();
+  }
+
+  /**
+   * The shared AudioContext (created lazily), for other voices such as the
+   * ambient music engine. Null when audio is unsupported.
+   */
+  getContext(): AudioContext | null {
+    return this.ensureContext();
   }
 
   /** True when the platform can produce sound at all. */
@@ -420,6 +440,40 @@ export class SoundEngine {
         this.bell(st(784, 0), t + 0.45, 2.4, 0.08);
         this.bell(st(784, 7), t + 0.55, 2.2, 0.05);
         break;
+      case 'mote':
+        // Glassy little chime as Radiance / embers land on a counter.
+        this.tone(st(1318.5, Math.floor(Math.random() * 3) * 2), t, 0.35, 0.07, { attack: 0.004 }, 0.8);
+        this.tone(st(2637, 0), t + 0.02, 0.18, 0.025, { attack: 0.002 }, 0.9);
+        break;
+      case 'slash':
+        // Quickblade: a fast airy swish with a bright edge.
+        this.noise(t, 0.12, 0.32, { type: 'bandpass', freq: 1800, freqEnd: 6500, q: 3, attack: 0.01 }, 0.2);
+        this.tone(3200, t + 0.05, 0.12, 0.04, { freqEnd: 2400 }, 0.4);
+        break;
+      case 'impact':
+        // Non-combat damage (spell / Scorch): a dull thump.
+        this.noise(t, 0.12, 0.38, { type: 'lowpass', freq: 900, freqEnd: 300, q: 1 }, 0.3);
+        this.tone(90, t, 0.18, 0.35, { freqEnd: 50 }, 0.2);
+        break;
+      case 'death':
+        // Crumble into ash: crackle + falling tone.
+        this.noise(t, 0.5, 0.22, { type: 'bandpass', freq: 1200, freqEnd: 300, q: 0.8, attack: 0.02 }, 0.5);
+        for (let i = 0; i < 5; i++) this.noise(t + 0.04 + i * 0.06, 0.03, 0.12, { type: 'highpass', freq: 2500, q: 1 }, 0.2);
+        this.tone(st(220, 0), t, 0.6, 0.1, { type: 'triangle', freqEnd: st(110, 0), attack: 0.01 }, 0.6);
+        break;
+      case 'plant':
+        // A banner pole driven into stone.
+        this.noise(t, 0.08, 0.3, { type: 'lowpass', freq: 700, q: 1.5 }, 0.3);
+        this.tone(140, t, 0.2, 0.32, { freqEnd: 70 }, 0.3);
+        this.tone(st(660, 0), t + 0.01, 0.5, 0.04, { type: 'triangle', attack: 0.003 }, 0.7);
+        break;
+      case 'triadSwell':
+        // Sustained choir-like swell under the Triad beams.
+        [0, 7, 12, 16, 19].forEach((s, i) =>
+          this.tone(st(196, s), t + i * 0.03, 2.4, 0.045, { type: 'sawtooth', filter: 1600, attack: 0.5, detune: (i % 2 ? 1 : -1) * 7 }, 0.9),
+        );
+        this.tone(st(98, 0), t, 2.4, 0.12, { type: 'sine', attack: 0.4 }, 0.6);
+        break;
       case 'victory':
         [
           [0, 0],
@@ -472,6 +526,13 @@ const PRIORITY: Readonly<Record<SoundEffect, number>> = {
   buff: 30,
   cardDraw: 12,
   uiClick: 5,
+  // Beat-level cues only the FX director schedules; never picked from a batch.
+  triadSwell: 0,
+  death: 0,
+  slash: 0,
+  impact: 0,
+  plant: 0,
+  mote: 0,
 };
 
 export function eventToSound(event: GameEvent, perspective: PlayerIndex = 0): SoundEffect | null {

@@ -9,3 +9,4 @@ export {
   type SoundEffect,
   type EventsAudioOptions,
 } from './sound';
+export { MusicEngine, musicEngine, type MusicMood } from './music';

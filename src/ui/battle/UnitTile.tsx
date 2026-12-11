@@ -196,6 +196,7 @@ export function UnitTile({
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
       aria-label={`${card.name} ${power}/${unit.vitality}`}
+      data-fx-unit={unit.instanceId}
       onClick={onClick}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
@@ -280,6 +281,7 @@ export function UnitTile({
           />
         )}
       </div>
+      {ready && !selected && !target && <span aria-hidden="true" className="fx-ready-glow" />}
       {target && <div className="animate-target-pulse pointer-events-none absolute inset-0 rounded-lg" style={{ boxShadow: TARGET_RING[target] }} />}
       {preview && (
         <span

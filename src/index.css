@@ -401,6 +401,94 @@ body {
   animation: cl-target-pulse 1.2s ease-in-out infinite;
 }
 
+/* ---------------------------------------------------------------- battle FX (ambient) */
+
+/* Sundial lighting wash over the arena: one layer per phase, cross-faded. */
+.fx-phase-light {
+  position: absolute;
+  inset: 0;
+  transition: opacity 1.4s ease-in-out;
+  will-change: opacity;
+}
+.fx-phase-dawn {
+  background:
+    radial-gradient(ellipse 70% 55% at 15% 0%, rgba(253, 164, 175, 0.13), transparent 65%),
+    radial-gradient(ellipse 60% 50% at 90% 100%, rgba(251, 146, 60, 0.08), transparent 65%);
+}
+.fx-phase-zenith {
+  background:
+    radial-gradient(ellipse 80% 55% at 50% -5%, rgba(253, 224, 71, 0.14), transparent 62%),
+    radial-gradient(ellipse 90% 60% at 50% 105%, rgba(252, 211, 77, 0.05), transparent 65%);
+}
+.fx-phase-eclipse {
+  background:
+    radial-gradient(ellipse 75% 60% at 50% 0%, rgba(139, 92, 246, 0.14), transparent 65%),
+    linear-gradient(180deg, rgba(30, 14, 60, 0.12), rgba(10, 6, 20, 0.18));
+}
+
+/* Slow ember motes rising over the board. */
+@keyframes fx-ember-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  12% {
+    opacity: 0.75;
+  }
+  70% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--fx-drift, 0px), -78vh) scale(1);
+  }
+}
+.fx-ember {
+  position: absolute;
+  bottom: -6px;
+  border-radius: 999px;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: fx-ember-rise 12s linear infinite;
+}
+
+/* Ready units breathe a soft gold-green halo (opacity only). */
+@keyframes fx-breathe {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+.fx-ready-glow {
+  position: absolute;
+  inset: -2px;
+  border-radius: 10px;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 1px rgba(134, 239, 172, 0.55),
+    0 0 18px 1px rgba(201, 162, 75, 0.55);
+  will-change: opacity;
+  animation: fx-breathe 2.4s ease-in-out infinite;
+}
+
+/* The in-game "Animations: Reduced" setting (or the OS preference): no ambient motion. */
+[data-fx-mode="reduced"] .fx-ember,
+[data-fx-mode="reduced"] .fx-ready-glow {
+  animation: none !important;
+}
+[data-fx-mode="reduced"] .fx-ember {
+  display: none;
+}
+[data-fx-mode="reduced"] .fx-ready-glow {
+  opacity: 0.6;
+}
+[data-fx-mode="reduced"] .fx-phase-light {
+  transition: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
