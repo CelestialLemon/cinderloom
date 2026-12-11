@@ -7,3 +7,5 @@ export * from './rules';
 export * from './decks';
 export * from './draft';
 export * from './ai';
+export * from './modifiers';
+export * from './trial';

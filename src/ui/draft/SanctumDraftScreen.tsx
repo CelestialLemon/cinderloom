@@ -28,6 +28,8 @@ export interface SanctumDraftScreenProps {
   onSaveDeck: (deck: CustomDeck) => void;
   onBack: () => void;
   onOpenRules: () => void;
+  /** Sanctum Trial: the finished deck starts a Trial run instead of a single battle. */
+  onBeginTrial?: (cards: string[], deckName: string) => void;
 }
 
 const CURVE_BUCKETS = ['1', '2', '3', '4', '5', '6+'] as const;
@@ -329,7 +331,9 @@ function Complete({
   onStart,
   onSave,
   onRestart,
+  onBeginTrial,
 }: {
+  onBeginTrial?: (name: string) => void;
   draft: DraftState;
   onStart: (name: string, wardenId: string) => void;
   onSave: (name: string) => void;
@@ -395,6 +399,28 @@ function Complete({
       </div>
 
       <div className="flex flex-col gap-4">
+        {onBeginTrial ? (
+          <div className="panel-brass flex flex-col gap-3 rounded-2xl p-4">
+            <h3 className="font-display text-[13px] font-bold tracking-widest text-amber-200/90 uppercase">Sanctum Trial</h3>
+            <p className="text-[13px] leading-snug text-[#cfc3aa]">
+              Take this deck up the ladder: five bouts, Boons after every win, one Ember of Second Chance.
+            </p>
+            <div className="flex justify-center -space-x-3">
+              {['vaelen', 'sera', 'oren', 'malakor'].map((id) => (
+                <WardenPortraitSvg key={id} warden={id} className="h-12 w-12 rounded-full border border-amber-200/30" />
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => onBeginTrial(name.trim() || `${presetName(draft)} Draft`)}
+              className="btn-ember mt-1 inline-flex items-center justify-center gap-2 rounded-xl px-3 py-3 font-display text-[14px] font-bold tracking-wide uppercase"
+              data-testid="draft-begin-trial"
+            >
+              <SwordIcon className="h-4 w-4" />
+              Begin the Trial with this Deck
+            </button>
+          </div>
+        ) : (
         <div className="panel-brass flex flex-col gap-3 rounded-2xl p-4">
           <h3 className="font-display text-[13px] font-bold tracking-widest text-amber-200/90 uppercase">Choose Your Warden</h3>
           <div className="grid grid-cols-2 gap-2">
@@ -432,6 +458,7 @@ function Complete({
             Enter Battle with Drafted Deck
           </button>
         </div>
+        )}
 
         <div className="panel-brass flex flex-col gap-2 rounded-2xl p-4">
           <h3 className="font-display text-[13px] font-bold tracking-widest text-amber-200/90 uppercase">Save to Workshop</h3>
@@ -473,7 +500,7 @@ function Complete({
 // ---------------------------------------------------------------- screen
 
 /** Sanctum Draft — three stages: Orders → pair picks → battle / save. */
-export function SanctumDraftScreen({ onStartDraftBattle, onSaveDeck, onBack, onOpenRules }: SanctumDraftScreenProps): ReactElement {
+export function SanctumDraftScreen({ onStartDraftBattle, onSaveDeck, onBack, onOpenRules, onBeginTrial }: SanctumDraftScreenProps): ReactElement {
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [savedId, setSavedId] = useState(() => makeId('draft'));
 
@@ -481,8 +508,8 @@ export function SanctumDraftScreen({ onStartDraftBattle, onSaveDeck, onBack, onO
   const subtitle = useMemo(() => {
     if (stage === 'orders') return `Forge a ${DECK_SIZE}-card deck in ${DRAFT_ROUNDS} rapid pair picks.`;
     if (stage === 'drafting') return `${presetName(draft!)} — take one pair each round.`;
-    return 'Your deck is forged. Choose a foe.';
-  }, [stage, draft]);
+    return onBeginTrial ? 'Your deck is forged. The Trial awaits.' : 'Your deck is forged. Choose a foe.';
+  }, [stage, draft, onBeginTrial]);
 
   const start = (p: DraftPreset) => {
     soundEngine.resume();
@@ -506,7 +533,7 @@ export function SanctumDraftScreen({ onStartDraftBattle, onSaveDeck, onBack, onO
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-[1500px] flex-col gap-3 px-4 py-4 sm:px-6">
       <TopBar
-        title="Sanctum Draft"
+        title={onBeginTrial ? 'Trial Draft' : 'Sanctum Draft'}
         subtitle={subtitle}
         onBack={stage === 'drafting' ? restart : onBack}
         backLabel={stage === 'drafting' ? 'Orders' : 'Hub'}
@@ -519,6 +546,14 @@ export function SanctumDraftScreen({ onStartDraftBattle, onSaveDeck, onBack, onO
         <Complete
           draft={draft!}
           onRestart={restart}
+          onBeginTrial={
+            onBeginTrial
+              ? (name) => {
+                  soundEngine.play('cardPlay');
+                  onBeginTrial([...draft!.pickedCardIds], name);
+                }
+              : undefined
+          }
           onSave={(name) => {
             soundEngine.play('claim');
             onSaveDeck({ id: savedId, name, cards: [...draft!.pickedCardIds], updatedAt: Date.now(), origin: 'draft' });

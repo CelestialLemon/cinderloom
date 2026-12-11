@@ -23,6 +23,7 @@ import {
   getShrinePower,
   getWarden,
   hasKeyword,
+  isGildedInstance,
   isUnitReady,
   meetsAttunement,
   tryApplyAction,
@@ -30,6 +31,7 @@ import {
   type CardInstance,
   type GameAction,
   type GameState,
+  type MatchModifiers,
   type PlayerIndex,
   type PlayerState,
   type ShrineId,
@@ -63,14 +65,29 @@ export interface BattlefieldScreenProps {
   playerDeck: string[];
   playerDeckName: string;
   wardenId: string;
-  mode: 'quick' | 'draft';
+  mode: 'quick' | 'draft' | 'trial';
   /** Match seed; defaults to a time-based seed. */
   seed?: number;
+  /** Optional match modifiers (Sanctum Trial relics / Ascendant bout). */
+  modifiers?: MatchModifiers;
+  /** Sanctum Trial bout: replaces Rematch / Next Warden with a single Continue. */
+  trial?: TrialBoutInfo;
   onMatchComplete: (record: MatchRecord) => void;
   onRematch: () => void;
   onNextWarden: (wardenId: string) => void;
   onExit: () => void;
   onOpenRules: () => void;
+}
+
+export interface TrialBoutInfo {
+  /** e.g. "Bout 2 of 5". */
+  label: string;
+  ascendant: boolean;
+  /** Relic names + rules text, shown in the header chip's tooltip. */
+  relicSummary: string[];
+  /** What forfeiting this bout costs (shown in the leave confirmation). */
+  forfeitNote: string;
+  onContinue: () => void;
 }
 
 type Selection =
@@ -448,6 +465,8 @@ export function BattlefieldScreen({
   wardenId,
   mode,
   seed,
+  modifiers,
+  trial,
   onMatchComplete,
   onRematch,
   onNextWarden,
@@ -463,6 +482,7 @@ export function BattlefieldScreen({
       seed: seed ?? (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0,
       decks: [[...playerDeck], [...warden.deck]],
       playerNames: ['You', warden.name],
+      modifiers,
     }),
   );
   const [stats, setStats] = useState<MatchStats>(emptyStats);
@@ -782,7 +802,7 @@ export function BattlefieldScreen({
       const have = def.order === 'unbound' ? ATTUNED_ORDERS.reduce((n, o) => n + me.attunement[o], 0) : me.attunement[def.order as keyof typeof me.attunement];
       out.push(`${def.attunementReq} ${def.order === 'unbound' ? 'total' : ORDER_META[def.order].name} Attunement (you have ${have})`);
     }
-    const cost = getCardCost(game, c.cardId);
+    const cost = getCardCost(game, c.cardId, c.instanceId);
     if (cost > me.currentLoom) out.push(`${cost} Loom (you have ${me.currentLoom})`);
     return out;
   };
@@ -837,10 +857,14 @@ export function BattlefieldScreen({
   const inspect = hover ?? selectedInspect ?? pinned;
   let inspectCardId: string | null = null;
   let inspectUnit: UnitState | null = null;
-  if (inspect?.kind === 'hand') inspectCardId = me.hand.find((c) => c.instanceId === inspect.instanceId)?.cardId ?? null;
-  else if (inspect?.kind === 'unit') {
+  let inspectInstanceId: string | undefined;
+  if (inspect?.kind === 'hand') {
+    inspectCardId = me.hand.find((c) => c.instanceId === inspect.instanceId)?.cardId ?? null;
+    inspectInstanceId = inspect.instanceId;
+  } else if (inspect?.kind === 'unit') {
     inspectUnit = findUnit(game, inspect.unitId);
     inspectCardId = inspectUnit?.cardId ?? null;
+    inspectInstanceId = inspect.unitId;
   } else if (inspect?.kind === 'card') inspectCardId = inspect.cardId;
   const inspectDef = inspectCardId ? getCard(inspectCardId) : null;
 
@@ -1091,7 +1115,7 @@ export function BattlefieldScreen({
       );
     }
     if (selection.kind === 'hand' && selHand && selHandDef) {
-      const cost = getCardCost(game, selHand.cardId);
+      const cost = getCardCost(game, selHand.cardId, selHand.instanceId);
       const unmet = !meetsAttunement(me, selHandDef);
       let guide: string;
       let blocked = false;
@@ -1225,6 +1249,19 @@ export function BattlefieldScreen({
           <PileCount label="Disc." value={foe.discard.length + foe.kindlePile.length} onClick={() => setPileTab('foeDiscard')} title="View enemy discard & kindle piles" />
         </div>
         <div className="flex-1" />
+        {trial && (
+          <span
+            className={`shrink-0 rounded-full border px-2 py-0.5 font-display text-[10.5px] font-bold tracking-wider uppercase ${
+              trial.ascendant ? 'border-rose-300/60 bg-rose-900/40 text-rose-100' : 'border-amber-300/50 bg-amber-500/10 text-amber-100'
+            }`}
+            title={[`Sanctum Trial — ${trial.label}`, ...(trial.ascendant ? ['Ascendant: the Warden starts with 3 Radiance and an extra opening card.'] : []), ...trial.relicSummary].join('\n')}
+            data-testid="battle-trial-chip"
+          >
+            Trial · {trial.label}
+            {trial.ascendant ? ' · Ascendant' : ''}
+            {trial.relicSummary.length > 0 ? ` · ${trial.relicSummary.length} Relic${trial.relicSummary.length === 1 ? '' : 's'}` : ''}
+          </span>
+        )}
         <div className="flex items-center gap-1.5">
           <IconButton onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))} title={`AI speed ${speed}x (click to toggle the Warden's playback speed)`} active={speed === 2}>
             {speed}x
@@ -1250,7 +1287,7 @@ export function BattlefieldScreen({
           <IconButton onClick={onOpenRules} title="Field Guide (rules)">
             ?
           </IconButton>
-          {confirmLeave ? (
+          {confirmLeave && !trial ? (
             <span className="flex items-center gap-1 rounded-full border border-rose-300/50 bg-rose-900/40 py-0.5 pr-1 pl-2 text-[11px]">
               Leave match?
               <button type="button" onClick={onExit} className="rounded-full bg-rose-600 px-2 py-0.5 font-bold text-white hover:bg-rose-500">
@@ -1386,7 +1423,8 @@ export function BattlefieldScreen({
                   card={inspectDef}
                   size="inspector"
                   maxWidth={232}
-                  effectiveCost={getCardCost(game, inspectDef.id)}
+                  effectiveCost={getCardCost(game, inspectDef.id, inspectInstanceId)}
+                  gilded={isGildedInstance(game, inspectInstanceId)}
                   attunementUnmet={inspect?.kind === 'hand' ? !meetsAttunement(me, inspectDef) : undefined}
                 />
               </div>
@@ -1470,7 +1508,8 @@ export function BattlefieldScreen({
                 <CardView
                     card={def}
                     size="hand"
-                    effectiveCost={getCardCost(game, c.cardId)}
+                    effectiveCost={getCardCost(game, c.cardId, c.instanceId)}
+                    gilded={isGildedInstance(game, c.instanceId)}
                     attunementUnmet={!meetsAttunement(me, def)}
                     playable={playable && selection.kind !== 'kindle'}
                     selected={selected}
@@ -1496,6 +1535,49 @@ export function BattlefieldScreen({
           onInspect={(cardId) => setHover(cardId ? { kind: 'card', cardId } : null)}
         />
       )}
+      {confirmLeave && trial && game.phase !== 'gameover' && (
+        <div
+          className="fixed inset-0 z-[70] flex animate-fade-in items-center justify-center bg-black/70 p-4 backdrop-blur-[3px]"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="forfeit-title"
+          aria-describedby="forfeit-desc"
+          data-testid="battle-forfeit-dialog"
+          onClick={() => setConfirmLeave(false)}
+        >
+          <div
+            className="panel-brass flex w-full max-w-[460px] animate-pop-in flex-col items-center gap-3 rounded-2xl px-6 py-5 text-center shadow-[0_0_60px_-12px_rgba(244,63,94,0.5)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="forfeit-title" className="font-display text-xl font-bold tracking-[0.14em] text-rose-200 uppercase">
+              Leaving forfeits this bout
+            </h2>
+            <p id="forfeit-desc" className="font-lore text-[16px] leading-snug text-[#e9dfca] italic">
+              Sanctum Trial · {trial.label}. {trial.forfeitNote}
+            </p>
+            <p className="text-[12px] text-[#8a7f6c]">Reloading or closing the tab mid-bout counts as a forfeit too.</p>
+            <div className="mt-1 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setConfirmLeave(false)}
+                className="btn-ember rounded-xl px-6 py-2 font-display text-[14px] font-bold tracking-widest uppercase"
+                data-testid="battle-forfeit-cancel"
+              >
+                Stay and fight
+              </button>
+              <button
+                type="button"
+                onClick={onExit}
+                className="rounded-xl border border-rose-300/50 bg-rose-800/70 px-5 py-2 font-display text-[13px] font-bold tracking-wider text-rose-50 hover:bg-rose-700"
+                data-testid="battle-forfeit-confirm"
+              >
+                Forfeit & leave
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {game.phase === 'mulligan' && <MulliganOverlay hand={me.hand} warden={warden} onConfirm={confirmMulligan} />}
       {game.phase === 'gameover' && showSummary && (
         <MatchSummaryModal
@@ -1504,10 +1586,11 @@ export function BattlefieldScreen({
           playerRadiance={me.radiance}
           aiRadiance={foe.radiance}
           stats={{ ...stats, turns: Math.max(stats.turns, game.turnNumber) }}
-          nextWarden={nextWarden}
+          nextWarden={trial ? null : nextWarden}
           onRematch={onRematch}
-          onNextWarden={nextWarden ? () => onNextWarden(nextWarden.id) : undefined}
+          onNextWarden={!trial && nextWarden ? () => onNextWarden(nextWarden.id) : undefined}
           onExit={onExit}
+          trialContinue={trial ? { label: trial.label, onContinue: trial.onContinue } : undefined}
         />
       )}
     </div>

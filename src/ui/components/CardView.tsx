@@ -1,7 +1,7 @@
 // Cinderloom — unified collectible card component used by the hub, draft,
 // workshop and (later) the battle screen.
 import type { MouseEvent, ReactElement, ReactNode } from 'react';
-import { RULES_GLOSSARY, type CardDef, type DialPhase, type Keyword, type Rarity } from '../../engine';
+import { GILDED_RULE_TEXT, RULES_GLOSSARY, gildedCardDef, type CardDef, type DialPhase, type Keyword, type Rarity } from '../../engine';
 import {
   CardArtSvg,
   DialPhaseIconSvg,
@@ -25,6 +25,8 @@ export interface CardViewProps {
   selected?: boolean;
   kindleHighlight?: boolean;
   disabled?: boolean;
+  /** Sanctum Trial upgrade: shows the Gilded stats (+1 Power / −1 cost) and a gilded frame. */
+  gilded?: boolean;
   /** Small badge such as `1/2` copy counts. */
   countBadge?: string;
   /** Max width (px) for the fluid sizes: `inspector` (default 280) and `draft` (default 176). */
@@ -46,6 +48,21 @@ const RARITY_FRAME: Readonly<Record<Rarity, string>> = {
   rare: 'linear-gradient(160deg, #f1f5f9 0%, #94a3b8 30%, #e2e8f0 55%, #64748b 100%)',
   mythic: 'linear-gradient(160deg, #fff3c4 0%, #e8c97a 22%, #a8822f 45%, #fde68a 62%, #c9a24b 80%, #6b4e17 100%)',
 };
+/** Gilded (Sanctum Trial upgrade) frame: bright burnished gold, distinct from the Mythic frame. */
+const GILDED_FRAME = 'linear-gradient(135deg, #fffbe8 0%, #fcd34d 18%, #b45309 38%, #fde68a 55%, #f59e0b 72%, #fff7d6 88%, #92400e 100%)';
+
+function GildedRibbon({ card }: { card: CardDef }) {
+  return (
+    <span
+      className="pointer-events-none absolute -bottom-1.5 left-1/2 z-30 -translate-x-1/2 rounded-full border border-amber-100 px-1.5 font-display text-[8px] leading-[13px] font-bold tracking-widest whitespace-nowrap text-[#2a1a04] uppercase shadow-[0_0_10px_rgba(252,211,77,0.85)]"
+      style={{ background: 'linear-gradient(180deg,#fff1c7,#fcd34d 50%,#d97706)' }}
+      title={GILDED_RULE_TEXT}
+    >
+      Gilded {card.type === 'unit' ? '+1 Power' : '−1 Cost'}
+    </span>
+  );
+}
+
 const RARITY_LABEL: Readonly<Record<Rarity, string>> = { common: 'Common', rare: 'Rare', mythic: 'Mythic' };
 const RARITY_TEXT: Readonly<Record<Rarity, string>> = { common: '#9ca3af', rare: '#e2e8f0', mythic: '#fcd34d' };
 
@@ -275,9 +292,18 @@ function Frame({
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       onContextMenu={onContextMenu}
-      className={`relative select-none ${flexFluid ? 'min-w-0 flex-1' : 'shrink-0'} ${interactive ? 'cursor-pointer transition-transform duration-150 hover:-translate-y-1' : ''} ${stateClasses(props)} ${className}`}
-      style={{ width, height, maxWidth, borderRadius: radius, padding: card.rarity === 'mythic' ? 2.5 : 2, background: RARITY_FRAME[card.rarity] }}
+      className={`relative select-none ${flexFluid ? 'min-w-0 flex-1' : 'shrink-0'} ${interactive ? 'cursor-pointer transition-transform duration-150 hover:-translate-y-1' : ''} ${stateClasses(props)} ${props.gilded ? 'card-gilded' : ''} ${className}`}
+      style={{
+        width,
+        height,
+        maxWidth,
+        borderRadius: radius,
+        padding: props.gilded ? 3 : card.rarity === 'mythic' ? 2.5 : 2,
+        background: props.gilded ? GILDED_FRAME : RARITY_FRAME[card.rarity],
+      }}
+      data-gilded={props.gilded || undefined}
     >
+      {props.gilded && <GildedRibbon card={card} />}
       <div
         className="relative flex h-full w-full flex-col overflow-hidden"
         style={{
@@ -323,9 +349,10 @@ function CompactCard(props: CardViewProps): ReactElement {
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       onContextMenu={onContextMenu}
-      className={`group relative flex h-9 min-w-0 items-center gap-2 overflow-hidden rounded-md border pr-2 pl-1 select-none ${onClick ? 'cursor-pointer' : ''} ${selected ? 'card-selected' : ''} ${disabled ? 'opacity-45' : ''} ${className}`}
+      className={`group relative flex h-9 min-w-0 items-center gap-2 overflow-hidden rounded-md border pr-2 pl-1 select-none ${onClick ? 'cursor-pointer' : ''} ${selected ? 'card-selected' : ''} ${disabled ? 'opacity-45' : ''} ${props.gilded ? 'shadow-[0_0_10px_-2px_rgba(252,211,77,0.8)]' : ''} ${className}`}
+      data-gilded={props.gilded || undefined}
       style={{
-        borderColor: card.rarity === 'mythic' ? '#c9a24b' : card.rarity === 'rare' ? 'rgba(203,213,225,0.45)' : 'rgba(201,162,75,0.2)',
+        borderColor: props.gilded ? '#fcd34d' : card.rarity === 'mythic' ? '#c9a24b' : card.rarity === 'rare' ? 'rgba(203,213,225,0.45)' : 'rgba(201,162,75,0.2)',
         background: `linear-gradient(90deg, ${meta.primary}55 0%, #17141c 45%, #120f16 100%)`,
       }}
       title={`${card.name} — ${card.abilityText}`}
@@ -335,7 +362,10 @@ function CompactCard(props: CardViewProps): ReactElement {
         <CardArtSvg card={card} className="h-full w-full" />
       </div>
       <OrderEmblemSvg order={card.order} className="relative h-4 w-4 shrink-0" />
-      <span className="relative min-w-0 flex-1 truncate font-display text-[12px] font-semibold text-[#f3ead8]">{card.name}</span>
+      <span className={`relative min-w-0 flex-1 truncate font-display text-[12px] font-semibold ${props.gilded ? 'text-amber-200' : 'text-[#f3ead8]'}`}>
+        {props.gilded && <span className="mr-1 text-amber-300" title={GILDED_RULE_TEXT}>✦</span>}
+        {card.name}
+      </span>
       {card.type === 'unit' ? (
         <span className="relative shrink-0 font-display text-[11px] font-bold text-[#e8dcc0]">
           <span className="text-orange-300">{card.power ?? 0}</span>
@@ -582,7 +612,8 @@ function InspectorCard(props: CardViewProps): ReactElement {
 }
 
 /** Unified collectible card renderer. */
-export function CardView(props: CardViewProps): ReactElement {
+export function CardView(rawProps: CardViewProps): ReactElement {
+  const props = rawProps.gilded ? { ...rawProps, card: gildedCardDef(rawProps.card) } : rawProps;
   switch (props.size ?? 'hand') {
     case 'compact':
       return <CompactCard {...props} />;

@@ -247,6 +247,30 @@ body {
   }
 }
 
+/* Sanctum Trial upgrade: a warm gold halo (filter, so it stacks with the state box-shadows) and a slow sheen. */
+@utility card-gilded {
+  filter: drop-shadow(0 0 6px rgba(252, 211, 77, 0.55));
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 25;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      125deg,
+      transparent 35%,
+      rgba(253, 230, 138, 0.18) 48%,
+      rgba(255, 251, 235, 0.25) 50%,
+      rgba(253, 230, 138, 0.18) 52%,
+      transparent 65%
+    );
+    background-size: 260% 100%;
+    animation: cl-shimmer 6s linear infinite;
+    mix-blend-mode: screen;
+  }
+}
+
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar {
@@ -384,5 +408,74 @@ body {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+}
+
+/* ---------------------------------------------------------------- Sanctum Trial journey map */
+
+@keyframes tj-mote {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  15% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(14px, -140px) scale(1);
+  }
+}
+@keyframes tj-pulse {
+  0% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+@keyframes tj-march {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+@keyframes tj-crown {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.tj-mote {
+  opacity: 0;
+  box-shadow: 0 0 6px 1px rgba(251, 146, 60, 0.8);
+  animation: tj-mote 9s ease-out infinite;
+}
+.tj-pulse {
+  animation: tj-pulse 1.8s ease-out infinite;
+}
+.tj-march {
+  animation: tj-march 1.6s linear infinite;
+}
+.tj-crown {
+  animation: tj-crown 4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Still scene: motes hang in the air, the next bout keeps a steady ring. */
+  .tj-mote {
+    animation: none !important;
+    opacity: 0.55;
+  }
+  .tj-pulse {
+    animation: none !important;
+    opacity: 0.9;
+  }
+  .tj-march,
+  .tj-crown {
+    animation: none !important;
   }
 }

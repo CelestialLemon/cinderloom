@@ -884,6 +884,192 @@ async function journeyBattle(page: Page): Promise<void> {
   assert(await page.getByText('Recent Chronicle').isVisible(), 'Hub shows the Recent Chronicle strip after the match');
 }
 
+const VIEW_720 = { width: 1280, height: 720 };
+type TrialWindow = Window & { __cinderloomTrialForce?: (won: boolean) => void };
+
+/** Read the persisted Trial run (or null) straight from localStorage. */
+async function readTrialRun(page: Page): Promise<{ boutIndex: number; stage: string; relics: string[]; deck: string[]; embers: number; boutInProgress?: boolean } | null> {
+  return page.evaluate(() => JSON.parse(localStorage.getItem('cinderloom.trialRun.v1') ?? 'null'));
+}
+
+/** Start the current Trial bout, check the battle chrome, then resolve it through the `?trialDebug` hook. */
+async function forceTrialBout(page: Page, won: boolean, label: string): Promise<void> {
+  await page.getByTestId('trial-begin-bout').click();
+  await page.getByTestId('battle-trial-chip').waitFor();
+  await page.waitForFunction(() => typeof (window as TrialWindow).__cinderloomTrialForce === 'function');
+  assert(true, `${label}: Trial bout opens the battlefield with the Trial chip`);
+  await page.evaluate((w) => (window as TrialWindow).__cinderloomTrialForce!(w), won);
+}
+
+/** Start the current Trial bout and keep the opening hand (the mulligan overlay covers the battle header). */
+async function openTrialBout(page: Page, label: string, viewport: { width: number; height: number }): Promise<void> {
+  await page.getByTestId('trial-begin-bout').click();
+  await page.getByTestId('battle-trial-chip').waitFor();
+  const mull = page.getByRole('dialog', { name: 'Mulligan' });
+  await mull.waitFor();
+  const keep = mull.getByRole('button', { name: 'Keep All' });
+  const box = await keep.boundingBox();
+  const cards = await mull.locator('div[role="button"]').count();
+  assert(box !== null && box.y + box.height <= viewport.height, `${label}: Opening Hand (${cards} cards) fits at ${viewport.width}×${viewport.height} — Keep All is on screen`);
+  await keep.click();
+  await mull.waitFor({ state: 'detached' });
+}
+
+async function journeyTrial(page: Page): Promise<void> {
+  step('Journey 5 — Sanctum Trial');
+  await page.setViewportSize(VIEW_1440);
+  await page.goto(`${BASE_URL}/?trialDebug`, { waitUntil: 'networkidle' });
+  await page.getByTestId('hub-trial').click();
+  await page.getByTestId('trial-setup').waitFor();
+  const deckOptions = await page.getByTestId('trial-deck-option').count();
+  assert(deckOptions >= 4, `Trial setup lists ${deckOptions} starter/saved decks`);
+  assert(await page.getByTestId('trial-draft-deck').isVisible(), 'Trial setup offers “Draft a fresh deck”');
+
+  // ---- Start a run and inspect the map.
+  await page.getByTestId('trial-begin-run').click();
+  await page.getByTestId('trial-map').waitFor();
+  const states = await Promise.all([0, 1, 2, 3, 4].map((i) => page.getByTestId(`trial-node-${i}`).getAttribute('data-state')));
+  assert(states.join(',') === 'current,locked,locked,locked,locked', `Trial map shows 5 ladder nodes, the first current (${states.join(',')})`);
+  assert((await page.getByTestId('trial-node-4').textContent())?.includes('Ascendant') ?? false, 'Trial map marks the 5th bout as Ascendant');
+  assert((await page.getByTestId('trial-deck-size').textContent()) === '24', 'Trial map shows a 24-card starting deck');
+  assert((await page.getByTestId('trial-relic').count()) === 0, 'Trial map starts with no Relics');
+  const fresh = await readTrialRun(page);
+  assert(fresh?.stage === 'map' && fresh.boutIndex === 0 && fresh.embers === 1, 'Trial run is persisted to localStorage at bout 1 with 1 Ember');
+  await assertNoHorizontalOverflow(page, 'Trial map 1440×900');
+  const ladderBox = await page.getByTestId('trial-ladder').boundingBox();
+  const mapBox = await page.getByTestId('trial-map').boundingBox();
+  assert(ladderBox !== null && ladderBox.height >= 320, `Trial map: the journey backdrop fills the ladder panel (${Math.round(ladderBox?.height ?? 0)}px tall)`);
+  assert(mapBox !== null && mapBox.y + mapBox.height >= VIEW_1440.height - 80, 'Trial map: the ladder panel reaches the bottom of the 1440×900 viewport (no empty void)');
+  assert(((await page.getByTestId('trial-next-orders').textContent()) ?? '').length > 'Deck'.length, 'Next-bout card lists the Warden deck’s Orders');
+  assert(await page.getByTestId('trial-next-tier').isVisible(), 'Next-bout card shows the Warden tier');
+  await shot(page, '11-trial-map-1440.png');
+
+  // ---- Win bout 1 → take the Relic boon.
+  await forceTrialBout(page, true, 'Bout 1');
+  await page.getByTestId('trial-boons').waitFor();
+  const options = page.getByTestId('trial-boon-option');
+  assert((await options.count()) === 3, 'Winning a bout offers 3 Boons');
+  const relicOption = page.locator('[data-testid="trial-boon-option"][data-kind="relic"]').first();
+  assert((await relicOption.count()) === 1, 'The Boon offer includes a Relic');
+  await assertNoHorizontalOverflow(page, 'Trial boons 1440×900');
+  assert(await page.getByTestId('trial-deck-glance').isVisible(), 'Boon screen previews the current deck (curve, Orders, list)');
+  await shot(page, '12-trial-boons-1440.png');
+  await relicOption.click();
+  await page.getByTestId('trial-map').waitFor();
+  assert((await page.getByTestId('trial-relic').count()) === 1, 'The chosen Relic appears in the Relic tray');
+  assert((await page.getByTestId('trial-node-0').getAttribute('data-state')) === 'won', 'Bout 1 node is marked won on the map');
+  assert((await page.getByTestId('trial-node-1').getAttribute('data-state')) === 'current', 'Bout 2 node is now current');
+
+  // ---- Win bout 2 → take a deck Boon (add / remove / Gild) and see the deck change.
+  await forceTrialBout(page, true, 'Bout 2');
+  await page.getByTestId('trial-boons').waitFor();
+  const deckBoon = page.locator('[data-testid="trial-boon-option"]:not([data-kind="relic"])').first();
+  if ((await deckBoon.count()) === 0) {
+    observe('Bout 2 Boon offer had only Relics; took a second Relic instead of a deck Boon.');
+    await options.first().click();
+    await page.getByTestId('trial-map').waitFor();
+    assert((await page.getByTestId('trial-relic').count()) === 2, 'A second Relic appears in the Relic tray');
+  } else {
+    const kind = (await deckBoon.getAttribute('data-kind'))!;
+    await deckBoon.click();
+    if (kind === 'add') await page.getByTestId('trial-add-pick').locator('[role="button"]').first().click();
+    else await page.getByTestId('trial-deck-grid').locator('[role="button"]').first().click();
+    await page.getByTestId('trial-map').waitFor();
+    const size = Number(await page.getByTestId('trial-deck-size').textContent());
+    if (kind === 'add') assert(size === 25, `Recruit Boon adds a card (deck ${size})`);
+    if (kind === 'remove') assert(size === 23, `Remove Boon removes a card (deck ${size})`);
+    if (kind === 'gild') {
+      assert((await page.getByTestId('trial-gilded-count').textContent())?.startsWith('1') ?? false, 'Gild Boon shows 1 Gilded card in the deck panel');
+      await page.getByTestId('trial-view-deck').click();
+      await page.getByTestId('trial-deck-viewer').waitFor();
+      assert((await page.getByTestId('trial-deck-viewer').locator('[data-gilded="true"], .card-gilded').count()) >= 1, 'Deck viewer renders the Gilded card with its gilded frame');
+      await page.getByTestId('trial-deck-viewer').getByRole('button', { name: 'Close' }).click();
+      await page.getByTestId('trial-deck-viewer').waitFor({ state: 'detached' });
+    }
+  }
+  const beforeReload = await readTrialRun(page);
+  assert(beforeReload?.boutIndex === 2 && beforeReload.stage === 'map', 'After two wins the persisted run sits at bout 3');
+
+  // ---- Reload and resume from the Hub.
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.getByRole('heading', { name: 'CINDERLOOM', level: 1 }).waitFor();
+  const status = (await page.getByTestId('hub-trial-status').textContent()) ?? '';
+  assert(/Resume · Bout 3 of 5/.test(status), `Hub offers to resume the Trial (“${status}”)`);
+  await page.getByTestId('hub-trial').click();
+  await page.getByTestId('trial-map').waitFor();
+  assert((await page.getByTestId('trial-node-2').getAttribute('data-state')) === 'current', 'Resumed run is at bout 3');
+  const afterReload = await readTrialRun(page);
+  assert(
+    JSON.stringify(afterReload?.deck) === JSON.stringify(beforeReload.deck) && afterReload?.relics.length === beforeReload.relics.length,
+    'Resumed run keeps its deck and Relics',
+  );
+
+  // ---- 1280×720: lose, spend the Ember, lose again → run end.
+  await page.setViewportSize(VIEW_720);
+  await assertNoHorizontalOverflow(page, 'Trial map 1280×720');
+  const beginBox = await page.getByTestId('trial-begin-bout').boundingBox();
+  assert(beginBox !== null && beginBox.y + beginBox.height <= VIEW_720.height, 'Trial map: Begin Bout is above the fold at 1280×720');
+  await shot(page, '13-trial-map-1280x720.png');
+  await forceTrialBout(page, false, 'Bout 3 (loss)');
+  await page.getByTestId('trial-ember-choice').waitFor();
+  assert(true, 'Losing with an Ember offers the Ember of Second Chance');
+  await page.getByTestId('trial-ember-use').click();
+  await page.getByTestId('trial-map').waitFor();
+  const embered = await readTrialRun(page);
+  assert(embered?.embers === 0 && embered.boutIndex === 2, 'Spending the Ember returns to the same bout with 0 Embers');
+
+  // ---- Reloading mid-bout forfeits it (anti save-scum); with no Ember left the run ends.
+  await openTrialBout(page, 'Bout 3 replay', VIEW_720);
+  const midBout = await readTrialRun(page);
+  assert(midBout?.boutInProgress === true, 'Starting a Trial bout persists boutInProgress in the run');
+  await page.reload({ waitUntil: 'networkidle' });
+  const afterForfeit = await readTrialRun(page);
+  assert(afterForfeit?.stage === 'defeat' && afterForfeit.boutInProgress === false, `Reloading mid-bout with no Ember forfeits it and ends the run (${afterForfeit?.stage})`);
+  await page.getByTestId('hub-trial').click();
+  const end = page.getByTestId('trial-end');
+  await end.waitFor();
+  assert((await end.getAttribute('data-result')) === 'defeat', 'A loss without an Ember ends the run on the defeat screen');
+  assert(await page.getByTestId('trial-forfeit-notice').isVisible(), 'Run-end screen shows the “Bout forfeited” notice');
+  assert((await end.textContent())?.includes('2 / 5') ?? false, 'Run-end stats show 2 / 5 bouts won');
+  const best = await page.evaluate(() => JSON.parse(localStorage.getItem('cinderloom.trialBest.v1') ?? 'null') as { boutsWon: number; runs: number } | null);
+  assert(best?.boutsWon === 2, `Best Trial record saved (${best?.boutsWon} bouts)`);
+  await assertNoHorizontalOverflow(page, 'Trial end 1280×720');
+  await shot(page, '14-trial-end-1280x720.png');
+
+  // ---- New run: leaving a bout from the battle screen forfeits it (Ember auto-spent → replay), then abandon.
+  await page.getByTestId('trial-new-run').click();
+  await page.getByTestId('trial-setup').waitFor();
+  assert((await page.getByTestId('trial-best').count()) >= 1, 'Trial setup shows the best record');
+  await page.getByTestId('trial-begin-run').click();
+  await page.getByTestId('trial-map').waitFor();
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await openTrialBout(page, 'Bout 1', { width: 1366, height: 768 });
+  await page.getByRole('button', { name: 'Leave match' }).click();
+  const forfeitDialog = page.getByTestId('battle-forfeit-dialog');
+  await forfeitDialog.waitFor();
+  assert((await forfeitDialog.textContent())?.includes('Leaving forfeits this bout') ?? false, 'Leaving a Trial bout asks for confirmation in-page (“Leaving forfeits this bout”)');
+  await page.getByTestId('battle-forfeit-cancel').click();
+  await forfeitDialog.waitFor({ state: 'detached' });
+  assert(await page.getByTestId('battle-trial-chip').isVisible(), '“Stay and fight” keeps the bout going');
+  await page.getByRole('button', { name: 'Leave match' }).click();
+  await page.getByTestId('battle-forfeit-confirm').click();
+  await page.getByTestId('trial-map').waitFor();
+  assert(await page.getByTestId('trial-forfeit-notice').isVisible(), 'Back on the Trial map, a “Bout forfeited” notice is shown');
+  const forfeited = await readTrialRun(page);
+  assert(
+    forfeited?.stage === 'map' && forfeited.boutIndex === 0 && forfeited.embers === 0 && forfeited.boutInProgress === false,
+    'A forfeit with an unspent Ember spends it and offers the same bout again',
+  );
+  assert((await page.getByTestId('trial-begin-bout').textContent())?.includes('Replay') ?? false, 'The map offers “Replay Bout” after the forfeit');
+  await page.setViewportSize(VIEW_720);
+  await page.getByTestId('trial-abandon').click();
+  await page.getByTestId('trial-confirm-abandon').click();
+  await page.waitForFunction(() => localStorage.getItem('cinderloom.trialRun.v1') === null);
+  assert(true, 'Abandoning the run clears cinderloom.trialRun.v1');
+  await page.getByRole('heading', { name: 'CINDERLOOM', level: 1 }).or(page.getByTestId('trial-setup')).first().waitFor();
+  assert(true, 'Abandon leaves the Trial run screen');
+}
+
 // ---------------------------------------------------------------- main
 
 async function main(): Promise<void> {
@@ -913,10 +1099,11 @@ async function main(): Promise<void> {
     await journeyDraft(page);
     await journeyWorkshop(page);
     await journeyBattle(page);
+    await journeyTrial(page);
 
     step('Global guards');
     assert(errors.length === 0, `0 console errors / page errors across the run${errors.length ? `:\n    ${errors.join('\n    ')}` : ''}`);
-    if (SCREENSHOT_DIR) assert(screenshots.length === 10, `All 10 screenshots captured (${screenshots.length})`);
+    if (SCREENSHOT_DIR) assert(screenshots.length === 14, `All 14 screenshots captured (${screenshots.length})`);
   } finally {
     await browser?.close().catch(() => {});
     await stopServer(server);

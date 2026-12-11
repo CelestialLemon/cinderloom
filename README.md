@@ -70,9 +70,17 @@ the full illustrated rules.
 - **Deck Workshop**: browse all 60 cards with Order, type, cost and phase
   filters, tune a starter list or build your own, check the cost curve, and
   share decks as `CL1-` deck codes.
+- **Sanctum Trial**: a roguelite gauntlet. Take a starter, saved or freshly
+  drafted deck through five bouts: Vaelen, then Sera and Oren in either order,
+  then Malakor, then an *Ascendant* Malakor who starts with 3 Radiance and an
+  extra card. After each win, pick one of three Boons: recruit a card, remove a
+  card, **Gild** a card (units +1 Power, spells cost 1 less), or take one of ten
+  Relics. A single loss ends the run unless you spend your one Ember of Second
+  Chance to replay the bout. Runs save automatically and can be resumed from the
+  Hub.
 
-Saved decks, your match history and the Wardens you have defeated are stored
-in `localStorage`.
+Saved decks, your match history, the Wardens you have defeated, your Trial run
+and your best Trial result are stored in `localStorage`.
 
 ---
 
@@ -107,6 +115,7 @@ npm run dev        # http://localhost:5173
 npm test           # Vitest: engine rules, AI, draft, chronicle and art unit tests
 npm run typecheck  # tsc --noEmit
 npm run sim        # headless AI-vs-AI simulation (e.g. `npm run sim -- 192`)
+npm run sim -- 512 --bots   # every AI tier vs scripted bots (rush, wall, kindler, blitz), both seats
 npm run build      # production build (code-split, no chunk-size warnings)
 npm run e2e        # Playwright end-to-end run against the built app
                    # SCREENSHOT_DIR=/abs/dir npm run e2e also saves 10 screenshots
@@ -119,10 +128,10 @@ if your browser is installed somewhere else. Run `npm run build` first.
 ## Project layout
 
 ```
-src/engine/   pure TypeScript rules engine, 60-card catalog, AI, draft, simulator
+src/engine/   pure TypeScript rules engine, 60-card catalog, AI, draft, Trial, simulator
 src/art/      procedural SVG card art, order emblems, Warden portraits, icons
 src/audio/    Web Audio sound engine
-src/ui/       React screens (Hub, Draft, Workshop, Battlefield) and shared components
+src/ui/       React screens (Hub, Draft, Workshop, Trial, Battlefield) and shared components
 scripts/      Playwright end-to-end suite
 ```
 

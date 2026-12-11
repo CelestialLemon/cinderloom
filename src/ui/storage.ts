@@ -1,6 +1,8 @@
-// Cinderloom — local persistence for custom decks, match history and the
-// player's last Quick Battle selection. Every accessor is guarded so it is a
+// Cinderloom — local persistence for custom decks, match history, the
+// player's last Quick Battle selection and the Sanctum Trial run. Every accessor is guarded so it is a
 // safe no-op outside the browser (SSR, Node, Vitest) or with storage blocked.
+
+import { isTrialRun, summarizeRun, type TrialRun } from '../engine/trial';
 
 export interface CustomDeck {
   id: string;
@@ -19,7 +21,7 @@ export interface MatchRecord {
   turns: number;
   playerRadiance: number;
   aiRadiance: number;
-  mode: 'quick' | 'draft';
+  mode: 'quick' | 'draft' | 'trial';
 }
 
 export interface LastSelection {
@@ -32,6 +34,8 @@ const KEYS = {
   history: 'cinderloom.matchHistory.v1',
   last: 'cinderloom.lastSelection.v1',
   coach: 'cinderloom.coach.v1',
+  trialRun: 'cinderloom.trialRun.v1',
+  trialBest: 'cinderloom.trialBest.v1',
 } as const;
 
 /** Most recent matches kept on disk. */
@@ -87,7 +91,7 @@ function isMatchRecord(v: unknown): v is MatchRecord {
     typeof r.turns === 'number' &&
     typeof r.playerRadiance === 'number' &&
     typeof r.aiRadiance === 'number' &&
-    (r.mode === 'quick' || r.mode === 'draft')
+    (r.mode === 'quick' || r.mode === 'draft' || r.mode === 'trial')
   );
 }
 
@@ -173,4 +177,68 @@ export function saveCoachPrefs(prefs: CoachPrefs): void {
 export function makeId(prefix = 'id'): string {
   const rand = Math.random().toString(36).slice(2, 8);
   return `${prefix}-${Date.now().toString(36)}-${rand}`;
+}
+
+// ---------------------------------------------------------------- Sanctum Trial
+
+/** The in-progress (or just-finished, not yet dismissed) Trial run. */
+export function loadTrialRun(): TrialRun | null {
+  const raw = readJson<unknown>(KEYS.trialRun);
+  return isTrialRun(raw) ? raw : null;
+}
+
+export function saveTrialRun(run: TrialRun): void {
+  writeJson(KEYS.trialRun, run);
+}
+
+export function clearTrialRun(): void {
+  const s = storage();
+  try {
+    s?.removeItem(KEYS.trialRun);
+  } catch {
+    // ignore
+  }
+}
+
+/** Best Trial result across runs. */
+export interface TrialBest {
+  /** Most bouts won in a single run. */
+  boutsWon: number;
+  totalBouts: number;
+  victories: number;
+  runs: number;
+  deckName: string;
+  timestamp: number;
+}
+
+export function loadTrialBest(): TrialBest | null {
+  const raw = readJson<unknown>(KEYS.trialBest);
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.boutsWon !== 'number' || typeof r.runs !== 'number' || typeof r.victories !== 'number') return null;
+  return {
+    boutsWon: r.boutsWon,
+    totalBouts: typeof r.totalBouts === 'number' ? r.totalBouts : 5,
+    victories: r.victories,
+    runs: r.runs,
+    deckName: typeof r.deckName === 'string' ? r.deckName : '',
+    timestamp: typeof r.timestamp === 'number' ? r.timestamp : 0,
+  };
+}
+
+/** Fold a finished run (victory or defeat) into the best record. Returns the new record. */
+export function recordTrialEnd(run: TrialRun): TrialBest {
+  const sum = summarizeRun(run);
+  const prev = loadTrialBest();
+  const better = !prev || sum.boutsWon > prev.boutsWon;
+  const next: TrialBest = {
+    boutsWon: better ? sum.boutsWon : prev!.boutsWon,
+    totalBouts: sum.totalBouts,
+    victories: (prev?.victories ?? 0) + (sum.victory ? 1 : 0),
+    runs: (prev?.runs ?? 0) + 1,
+    deckName: better ? run.deckName : prev!.deckName,
+    timestamp: better ? (run.endedAt ?? Date.now()) : prev!.timestamp,
+  };
+  writeJson(KEYS.trialBest, next);
+  return next;
 }

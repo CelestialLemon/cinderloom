@@ -16,6 +16,8 @@ export interface MatchSummaryModalProps {
   onRematch: () => void;
   onNextWarden?: () => void;
   onExit: () => void;
+  /** Sanctum Trial bout: show a single "Continue Trial" action instead of Rematch / Next / Exit. */
+  trialContinue?: { label: string; onContinue: () => void };
 }
 
 const SOURCES: ReadonlyArray<[keyof RadianceBreakdown, string]> = [
@@ -55,6 +57,7 @@ export function MatchSummaryModal({
   onRematch,
   onNextWarden,
   onExit,
+  trialContinue,
 }: MatchSummaryModalProps): ReactElement {
   const tier = TIER_META[warden.tier];
   const quote = won ? warden.quotes.defeat : warden.quotes.victory;
@@ -118,6 +121,14 @@ export function MatchSummaryModal({
           <BreakdownColumn label="Your Radiance" b={stats.radiance[0]} accent="#fcd34d" />
           <BreakdownColumn label={`${warden.name}'s Radiance`} b={stats.radiance[1]} accent="#fb7185" />
         </div>
+        {trialContinue ? (
+          <div className="relative flex flex-col items-center gap-1">
+            <button type="button" onClick={trialContinue.onContinue} className="btn-ember rounded-xl px-8 py-2 font-display text-[14px] font-bold tracking-widest uppercase" data-testid="trial-continue">
+              Continue Trial ›
+            </button>
+            <span className="text-[11px] text-[#8a7f6c]">Sanctum Trial · {trialContinue.label}</span>
+          </div>
+        ) : (
         <div className="relative flex flex-wrap justify-center gap-2">
           <button type="button" onClick={onRematch} className="btn-ember rounded-xl px-6 py-2 font-display text-[14px] font-bold tracking-widest uppercase">
             ⟲ Rematch
@@ -131,6 +142,7 @@ export function MatchSummaryModal({
             Return to Sanctum
           </button>
         </div>
+        )}
       </div>
     </div>
   );

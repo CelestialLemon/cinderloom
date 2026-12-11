@@ -126,6 +126,9 @@ export interface PlayerState {
   hasKindledThisTurn: boolean;
   attunement: Record<AttunedOrder, number>;
   mulliganDone: boolean;
+  /** Units deployed / cards Kindled this match. Only tracked in matches with `modifiers`. */
+  deployCount?: number;
+  kindleCount?: number;
 }
 
 export interface GameState {
@@ -141,6 +144,8 @@ export interface GameState {
   rngState: number;
   nextInstanceId: number;
   winner: PlayerIndex | null;
+  /** Optional run-mode modifiers (Sanctum Trial). Absent in normal matches. */
+  modifiers?: MatchModifiers;
 }
 
 // ---------------------------------------------------------------- Actions
@@ -274,4 +279,41 @@ export interface CardDef {
   flavorText: string;
   artSpec: ArtSpec;
   effects: CardEffects;
+}
+
+// ---------------------------------------------------------------- match modifiers
+//
+// Optional, run-mode-only tweaks (Sanctum Trial relics, the Ascendant bout).
+// A normal match has no `modifiers` at all and behaves exactly as before. All
+// fields are plain data, so modified matches stay serialisable and
+// deterministic; the hooks live in `modifiers.ts`.
+
+/** Per-seat modifiers. Every field is optional and additive. */
+export interface SeatModifiers {
+  /** Extra max (and current) Loom at match start. */
+  bonusMaxLoom?: number;
+  /** Extra cards drawn into the opening hand. */
+  openingHandBonus?: number;
+  /** Radiance at match start. */
+  startRadiance?: number;
+  /** Attunement at match start. */
+  startAttunement?: Partial<Record<AttunedOrder, number>>;
+  /** The first unit this seat deploys each match gains Aegis. */
+  firstUnitAegis?: boolean;
+  /** Cards drawn the first time this seat Kindles each match. */
+  firstKindleDraw?: number;
+  /** Extra Radiance on each Triad Convergence. */
+  triadBonus?: number;
+  /** Extra damage dealt by this seat's Scorch blessing. */
+  scorchBonus?: number;
+  /** Permanent Armor for Vanguards this seat deploys at the Crown Spire. */
+  crownVanguardArmor?: number;
+}
+
+export interface MatchModifiers {
+  seats: [SeatModifiers, SeatModifiers];
+  /** Sundial phase at match start (default Dawn). */
+  startDial?: DialPhase;
+  /** Instance ids of Gilded cards (units: +1 Power; spells: cost −1, min 0). Filled by createGame. */
+  gilded?: string[];
 }

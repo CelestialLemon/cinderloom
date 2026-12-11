@@ -6,7 +6,8 @@ import { LoomIconSvg, ORDER_META, OrderEmblemSvg, RadianceIconSvg, WardenPortrai
 import { soundEngine } from '../../audio';
 import { OrderPill } from '../components/OrderPill';
 import { CrownIcon, ScrollIcon, SoundLowIcon, SoundMutedIcon, SoundOnIcon, SwordIcon } from '../components/UiIcons';
-import { loadLastSelection, saveLastSelection, type CustomDeck, type MatchRecord } from '../storage';
+import { loadLastSelection, saveLastSelection, type CustomDeck, type MatchRecord, type TrialBest } from '../storage';
+import type { TrialRun } from '../../engine/trial';
 
 export interface TitleHubProps {
   customDecks: CustomDeck[];
@@ -14,6 +15,10 @@ export interface TitleHubProps {
   defeatedWardenIds: string[];
   onStartQuickBattle: (cards: string[], deckName: string, wardenId: string) => void;
   onOpenDraft: () => void;
+  /** Sanctum Trial entry (start or resume a run). */
+  onOpenTrial?: () => void;
+  trialRun?: TrialRun | null;
+  trialBest?: TrialBest | null;
   onOpenWorkshop: (initialStarterOrDeckId?: string) => void;
   onOpenRules: () => void;
 }
@@ -152,6 +157,51 @@ function WardenCard({ warden, selected, defeated, onSelect }: { warden: Warden; 
   );
 }
 
+/** Hub card for the Sanctum Trial: start, resume, or see the best result. */
+function TrialEntry({ run, best, onOpen }: { run: TrialRun | null; best: TrialBest | null; onOpen: () => void }) {
+  const active = run && (run.stage === 'map' || run.stage === 'boon' || run.stage === 'ember');
+  const ended = run && !active;
+  const status = active
+    ? `Resume · Bout ${run.boutIndex + 1} of ${run.ladder.length} · ${run.deckName}`
+    : ended
+      ? 'Your last run has ended — see the results.'
+      : best
+        ? `Best: ${best.boutsWon}/${best.totalBouts} bouts · ${best.victories} won`
+        : null;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      data-testid="hub-trial"
+      className={`panel-brass group relative flex items-center gap-4 overflow-hidden rounded-2xl px-5 py-3 text-left transition-all hover:border-amber-300/60 ${
+        active ? 'border-amber-300/60 shadow-[0_0_26px_-8px_rgba(252,211,77,0.75)]' : ''
+      }`}
+    >
+      <div className="pointer-events-none absolute -bottom-12 -left-8 h-40 w-40 rounded-full bg-rose-500/10 blur-2xl" />
+      <div className="relative flex shrink-0 -space-x-4">
+        {(['vaelen', 'oren', 'malakor'] as const).map((id, i) => (
+          <span key={id} className="transition-transform duration-200 group-hover:-translate-y-1" style={{ transitionDelay: `${i * 50}ms` }}>
+            <WardenPortraitSvg warden={id} className="h-11 w-11 rounded-full border border-amber-200/40 shadow-lg" />
+          </span>
+        ))}
+      </div>
+      <div className="relative min-w-0">
+        <h3 className="flex items-center gap-2 font-display text-lg font-bold text-[#fbf3e0]">
+          Sanctum Trial
+          {active && <span className="rounded-full bg-amber-400 px-1.5 py-[1px] font-display text-[9px] font-bold tracking-wider text-[#2a1a04] uppercase">In progress</span>}
+        </h3>
+        <p className="text-[13px] leading-snug text-[#b5a890]">Climb five bouts with one deck — Relics and Gilded cards for every win.</p>
+        {status && (
+          <p className={`mt-0.5 truncate text-[12px] font-semibold ${active ? 'text-amber-200' : 'text-[#cfc3aa]'}`} data-testid="hub-trial-status">
+            {status}
+          </p>
+        )}
+      </div>
+      <span className="relative ml-auto font-display text-2xl text-amber-300/70 transition-transform group-hover:translate-x-1">›</span>
+    </button>
+  );
+}
+
 function timeAgo(ts: number): string {
   const s = Math.max(0, (Date.now() - ts) / 1000);
   if (s < 60) return 'just now';
@@ -167,6 +217,9 @@ export function TitleHub({
   defeatedWardenIds,
   onStartQuickBattle,
   onOpenDraft,
+  onOpenTrial,
+  trialRun,
+  trialBest,
   onOpenWorkshop,
   onOpenRules,
 }: TitleHubProps): ReactElement {
@@ -434,7 +487,17 @@ export function TitleHub({
       </section>
 
       {/* Secondary modes */}
-      <section className="grid animate-rise-in gap-3 md:grid-cols-2">
+      <section className={`grid animate-rise-in gap-3 ${onOpenTrial ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
+        {onOpenTrial && (
+          <TrialEntry
+            run={trialRun ?? null}
+            best={trialBest ?? null}
+            onOpen={() => {
+              click();
+              onOpenTrial();
+            }}
+          />
+        )}
         <button
           type="button"
           onClick={() => {
@@ -500,6 +563,7 @@ export function TitleHub({
                   </span>
                   <span className="max-w-[110px] truncate text-[#8a7f6c]">{m.playerDeckName}</span>
                   {m.mode === 'draft' && <span className="rounded bg-orange-500/20 px-1 text-[10px] text-orange-200">Draft</span>}
+                  {m.mode === 'trial' && <span className="rounded bg-amber-500/20 px-1 text-[10px] text-amber-200">Trial</span>}
                   <span className="text-[10px] text-[#6f6656]">{timeAgo(m.timestamp)}</span>
                 </div>
               );

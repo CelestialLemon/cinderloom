@@ -32,6 +32,16 @@ import {
   turnDial,
   unitsAtShrine,
 } from './effects';
+import {
+  applySetupModifiers,
+  gildedCostDelta,
+  onKindled,
+  onUnitDeployed,
+  openingHandBonus,
+  parseDeckEntry,
+  scorchBonus,
+  triadBonus,
+} from './modifiers';
 import { normalizeSeed, shuffleInPlace } from './rng';
 import {
   ADJACENT_SHRINES,
@@ -51,6 +61,7 @@ import {
   type EffectContext,
   type GameAction,
   type GameState,
+  type MatchModifiers,
   type PlayerIndex,
   type PlayerState,
   type ShrineId,
@@ -72,6 +83,11 @@ export interface CreateGameOptions {
   seed: number;
   decks: [string[], string[]];
   playerNames?: [string, string];
+  /**
+   * Optional run-mode modifiers (Sanctum Trial relics / Ascendant bout). Deck
+   * entries may also carry the Gilded suffix (`card-id+`); see modifiers.ts.
+   */
+  modifiers?: MatchModifiers;
 }
 
 const emptyBoard = (): Board => ({
@@ -106,17 +122,24 @@ export function createGame(opts: CreateGameOptions): GameState {
     nextInstanceId: 1,
     winner: null,
   };
+  const gilded: string[] = [];
   for (const p of [0, 1] as const) {
     const player = state.players[p];
-    for (const cardId of opts.decks[p]) {
-      if (!hasCard(cardId)) throw new Error(`Unknown card id in deck: ${cardId}`);
-      player.deck.push({ instanceId: `c${state.nextInstanceId++}`, cardId, owner: p });
+    for (const entry of opts.decks[p]) {
+      const { cardId, gilded: isGilded } = parseDeckEntry(entry);
+      if (!hasCard(cardId)) throw new Error(`Unknown card id in deck: ${entry}`);
+      const instanceId = `c${state.nextInstanceId++}`;
+      if (isGilded) gilded.push(instanceId);
+      player.deck.push({ instanceId, cardId, owner: p });
     }
     shuffleInPlace(state, player.deck);
   }
+  if (opts.modifiers || gilded.length > 0) {
+    applySetupModifiers(state, { ...(opts.modifiers ?? { seats: [{}, {}] }), gilded });
+  }
   const ctx = makeContext(state);
-  drawCards(ctx, 0, OPENING_HAND[0]);
-  drawCards(ctx, 1, OPENING_HAND[1]);
+  drawCards(ctx, 0, OPENING_HAND[0] + openingHandBonus(opts.modifiers, 0));
+  drawCards(ctx, 1, OPENING_HAND[1] + openingHandBonus(opts.modifiers, 1));
   return state;
 }
 
@@ -164,10 +187,12 @@ export function createUnitState(def: CardDef, owner: PlayerIndex, instanceId: st
 
 // ---------------------------------------------------------------- queries
 
-export function getCardCost(state: GameState, cardId: string): number {
+/** Current Loom cost. Pass the card's instance id so a Gilded copy's discount applies. */
+export function getCardCost(state: GameState, cardId: string, instanceId?: string): number {
   const def = getCard(cardId);
-  if (def.type === 'spell' && state.dial === 'eclipse') return Math.max(1, def.cost - 1);
-  return def.cost;
+  const base = Math.max(0, def.cost - gildedCostDelta(state, def, instanceId));
+  if (def.type === 'spell' && state.dial === 'eclipse') return Math.max(Math.min(base, 1), base - 1);
+  return base;
 }
 
 /** Attunement check. Unbound cards check the player's total attunement across all Orders. */
@@ -274,7 +299,7 @@ export function validateAction(state: GameState, action: GameAction): string | n
       const def = getCard(card.cardId);
       if (action.type === 'play_unit' && def.type !== 'unit') return 'Card is not a unit.';
       if (action.type === 'play_spell' && def.type !== 'spell') return 'Card is not a spell.';
-      if (getCardCost(state, card.cardId) > player.currentLoom) return 'Not enough Loom.';
+      if (getCardCost(state, card.cardId, card.instanceId) > player.currentLoom) return 'Not enough Loom.';
       if (!meetsAttunement(player, def)) return 'Attunement requirement not met.';
       if (action.type === 'play_unit') {
         if (!SHRINES.includes(action.shrine) || !SLOTS.includes(action.slot)) return 'Invalid slot.';
@@ -365,7 +390,7 @@ export function getLegalActions(state: GameState): GameAction[] {
   for (const c of player.hand) {
     push({ type: 'kindle', cardInstanceId: c.instanceId });
     const def = getCard(c.cardId);
-    if (getCardCost(state, c.cardId) > player.currentLoom || !meetsAttunement(player, def)) continue;
+    if (getCardCost(state, c.cardId, c.instanceId) > player.currentLoom || !meetsAttunement(player, def)) continue;
     if (def.type === 'unit') {
       for (const shrine of SHRINES) {
         for (const slot of SLOTS) {
@@ -517,6 +542,7 @@ function resolveKindle(ctx: EffectContext, cardInstanceId: string): void {
   }
   ctx.events.push({ type: 'KINDLE_ECHO', player: me, cardId: def.id });
   def.effects.kindleEcho(ctx, { player: me });
+  if (s.modifiers && !isOver(s)) onKindled(ctx, me);
 }
 
 function spendForCard(ctx: EffectContext, cardInstanceId: string): CardDef {
@@ -525,7 +551,7 @@ function spendForCard(ctx: EffectContext, cardInstanceId: string): CardDef {
   const p = s.players[me];
   const idx = p.hand.findIndex((c) => c.instanceId === cardInstanceId);
   const card = p.hand[idx]!;
-  const cost = getCardCost(s, card.cardId);
+  const cost = getCardCost(s, card.cardId, card.instanceId);
   p.hand.splice(idx, 1);
   p.currentLoom -= cost;
   ctx.events.push({ type: 'LOOM_SPENT', player: me, amount: cost });
@@ -539,6 +565,7 @@ function resolvePlayUnit(ctx: EffectContext, cardInstanceId: string, shrine: Shr
   const unit = createUnitState(def, me, cardInstanceId, shrine, slot);
   s.players[me].board[shrine][slot] = unit;
   ctx.events.push({ type: 'UNIT_DEPLOYED', player: me, unitId: unit.instanceId, cardId: def.id, shrine, slot });
+  if (s.modifiers) onUnitDeployed(ctx, unit);
   def.effects.deploy?.(ctx, {
     player: me,
     selfId: unit.instanceId,
@@ -713,7 +740,7 @@ function resolveEndTurn(ctx: EffectContext): void {
   }
   if (controlled.length === SHRINES.length && !isOver(s)) {
     ctx.events.push({ type: 'TRIAD_CONVERGENCE', player: me });
-    gainRadiance(ctx, me, TRIAD_BONUS, 'triad');
+    gainRadiance(ctx, me, TRIAD_BONUS + triadBonus(s, me), 'triad');
   }
   if (isOver(s)) return;
 
@@ -738,6 +765,6 @@ function applyShrineBlessing(ctx: EffectContext, player: PlayerIndex, shrine: Sh
   } else {
     const foe = s.players[opponentOf(player)].board;
     const target = foe.crown.vanguard ?? foe.crown.sanctum ?? foe.cinder.vanguard ?? foe.cinder.sanctum;
-    if (target) dealDamage(ctx, target.instanceId, 1);
+    if (target) dealDamage(ctx, target.instanceId, 1 + scorchBonus(s, player));
   }
 }
