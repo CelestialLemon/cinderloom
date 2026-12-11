@@ -31,6 +31,7 @@ const KEYS = {
   decks: 'cinderloom.customDecks.v1',
   history: 'cinderloom.matchHistory.v1',
   last: 'cinderloom.lastSelection.v1',
+  coach: 'cinderloom.coach.v1',
 } as const;
 
 /** Most recent matches kept on disk. */
@@ -147,6 +148,25 @@ export function loadLastSelection(): LastSelection | null {
 
 export function saveLastSelection(sel: LastSelection): void {
   writeJson(KEYS.last, { deckId: sel.deckId, wardenId: sel.wardenId });
+}
+
+// ---------------------------------------------------------------- battle coach
+
+/** First-match guidance: whether tips are shown, and which ones were already learned. */
+export interface CoachPrefs {
+  enabled: boolean;
+  seen: string[];
+}
+
+export function loadCoachPrefs(): CoachPrefs {
+  const raw = readJson<unknown>(KEYS.coach);
+  if (!raw || typeof raw !== 'object') return { enabled: true, seen: [] };
+  const r = raw as Record<string, unknown>;
+  return { enabled: r.enabled !== false, seen: isStringArray(r.seen) ? r.seen : [] };
+}
+
+export function saveCoachPrefs(prefs: CoachPrefs): void {
+  writeJson(KEYS.coach, { enabled: prefs.enabled, seen: [...new Set(prefs.seen)] });
 }
 
 /** Short random id for decks / match records. */

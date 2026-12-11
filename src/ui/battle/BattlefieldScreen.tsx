@@ -42,7 +42,8 @@ import { playEventsAudio, soundEngine } from '../../audio';
 import { CardView } from '../components/CardView';
 import { BowIcon, FlameIcon, HeartIcon, PlayIcon, SearchIcon, ShieldIcon, SoundMutedIcon, SoundOnIcon, SparkIcon, SwordIcon } from '../components/UiIcons';
 import { TIER_META } from '../hub/TitleHub';
-import { makeId, type MatchRecord } from '../storage';
+import { loadCoachPrefs, makeId, saveCoachPrefs, type CoachPrefs, type MatchRecord } from '../storage';
+import { learnedCoachTips, pickCoachTip, type CoachContext, type CoachTip } from './coach';
 import {
   DIAL_LABEL,
   accumulateStats,
@@ -85,7 +86,10 @@ type PileTab = 'myDiscard' | 'myKindle' | 'foeDiscard' | 'foeKindle';
 
 const ME: PlayerIndex = 0;
 const FOE: PlayerIndex = 1;
-const AI_DELAY: Readonly<Record<1 | 2, number>> = { 1: 550, 2: 220 };
+/** Pause before each Warden action (ms), so its turn can be followed step by step. */
+const AI_DELAY: Readonly<Record<1 | 2, number>> = { 1: 750, 2: 300 };
+/** Delay per Warden action while the player has skipped the rest of its turn. */
+const AI_SKIP_DELAY = 30;
 /** Safety valve: force the AI to end its turn after this many actions. */
 const AI_STEP_LIMIT = 60;
 const CALLOUT_MS = 1700;
@@ -301,12 +305,12 @@ function RevealCard({ cardId, onClick, onMouseEnter, onMouseLeave }: { cardId: s
       style={{ borderColor: def.rarity === 'mythic' ? '#c9a24b' : 'rgba(201,162,75,0.3)', background: `linear-gradient(180deg, ${meta.primary}30, #120f16 70%)` }}
       data-testid="enemy-reveal-card"
     >
-      <div className="relative h-[34px] w-full overflow-hidden">
+      <div className="relative h-[34px] w-full overflow-hidden [@media(max-height:780px)]:hidden">
         <CardArtSvg card={def} className="h-full w-full opacity-80 transition-transform duration-300 group-hover:scale-105" />
         <div className="absolute inset-0 bg-gradient-to-b from-transparent to-[#120f16]" />
         <OrderEmblemSvg order={def.order} className="absolute top-1 right-1 h-5 w-5 drop-shadow" />
       </div>
-      <div className="relative -mt-3 flex items-start gap-1.5 px-1.5 pb-1.5">
+      <div className="relative -mt-3 flex items-start gap-1.5 px-1.5 pb-1.5 [@media(max-height:780px)]:mt-0 [@media(max-height:780px)]:pt-1.5">
         <span
           className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border font-display text-[11.5px] font-bold text-[#fff8e6]"
           style={{ background: 'radial-gradient(circle at 35% 30%, #5eead4 0%, #0f766e 55%, #062a2a 100%)', borderColor: '#c9a24b', textShadow: '0 1px 2px rgba(0,0,0,0.8)' }}
@@ -376,6 +380,66 @@ function Chronicle({ entries, grow }: { entries: ChronicleEntry[]; grow: boolean
   );
 }
 
+// ---------------------------------------------------------------- end-of-turn projection
+
+/** What the active player would score by ending the turn right now (read from a dry-run of `end_turn`). */
+interface TurnProjection {
+  player: PlayerIndex;
+  /** Radiance scored at each Shrine the player would control. */
+  shrines: Partial<Record<ShrineId, number>>;
+  triad: number;
+  /** Every Radiance gain in the end-of-turn step (Shrines, Triad, abilities). */
+  total: number;
+  wins: boolean;
+}
+
+function projectEndOfTurn(game: GameState): TurnProjection | null {
+  if (game.phase !== 'playing') return null;
+  const res = tryApplyAction(game, { type: 'end_turn' });
+  if (!res) return null;
+  const who = game.activePlayer;
+  const out: TurnProjection = { player: who, shrines: {}, triad: 0, total: 0, wins: false };
+  let scoring: ShrineId | null = null;
+  for (const e of res.events) {
+    if (e.type === 'TURN_ENDED') break;
+    if (e.type === 'SHRINE_SCORED') scoring = e.player === who ? e.shrine : null;
+    else if (e.type === 'RADIANCE_GAINED' && e.player === who) {
+      out.total += e.amount;
+      if (e.source === 'shrine' && scoring) out.shrines[scoring] = (out.shrines[scoring] ?? 0) + e.amount;
+      if (e.source === 'triad') out.triad += e.amount;
+    } else if (e.type === 'GAME_OVER') out.wins = e.winner === who;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- coach panel
+
+function CoachPanel({ tip, onDismiss, onDisable }: { tip: CoachTip; onDismiss: () => void; onDisable: () => void }) {
+  return (
+    <div
+      key={tip.id}
+      className="relative shrink-0 animate-pop-in rounded-xl border border-amber-300/55 bg-gradient-to-b from-[#3a2a12] to-[#1b140c] p-2 shadow-[0_0_18px_-6px_rgba(252,211,77,0.6)]"
+      role="note"
+      aria-label={`Tip: ${tip.title}`}
+      data-testid="coach-tip"
+    >
+      <div className="flex items-center gap-1.5">
+        <SparkIcon className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+        <span className="font-display text-[11.5px] font-bold tracking-wider text-amber-100">{tip.title}</span>
+      </div>
+      <p className="mt-1 text-[11.5px] leading-snug text-[#f3ead8]">{tip.text}</p>
+      <div className="mt-1.5 flex items-center justify-between gap-2">
+        <button type="button" onClick={onDisable} className="text-[10px] text-[#a89d86] underline-offset-2 hover:text-amber-100 hover:underline">
+          Turn off tips
+        </button>
+        <button type="button" onClick={onDismiss} className="btn-brass rounded-full px-3 py-0.5 text-[11px] font-semibold">
+          Got it
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- screen
 
 export function BattlefieldScreen({
@@ -414,6 +478,9 @@ export function BattlefieldScreen({
   const [pileTab, setPileTab] = useState<PileTab | null>(null);
   const [showSummary, setShowSummary] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [coach, setCoach] = useState<CoachPrefs>(() => loadCoachPrefs());
+  /** Turn number whose remaining Warden actions the player chose to skip through. */
+  const [skipTurn, setSkipTurn] = useState<number | null>(null);
 
   const idRef = useRef(1);
   const aiStepRef = useRef(0);
@@ -503,12 +570,12 @@ export function BattlefieldScreen({
       }
       const res = tryApplyAction(game, action) ?? tryApplyAction(game, { type: 'end_turn' });
       if (res && !cancelled) commit(game, res);
-    }, AI_DELAY[speed]);
+    }, skipTurn === game.turnNumber ? AI_SKIP_DELAY : AI_DELAY[speed]);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [game, speed, warden.tier, commit]);
+  }, [game, speed, skipTurn, warden.tier, commit]);
 
   // ------------------------------------------------ match end
   useEffect(() => {
@@ -696,6 +763,70 @@ export function BattlefieldScreen({
 
   const banner = [...callouts].reverse().find((c) => c.kind === 'dial' || c.kind === 'triad') ?? null;
 
+  // ------------------------------------------------ end-of-turn projection
+  const projection = useMemo(() => projectEndOfTurn(game), [game]);
+  const myProjection = myTurn && projection?.player === ME ? projection : null;
+  const projectionBreakdown = (pr: TurnProjection): string => {
+    const parts = SHRINES.filter((sh) => pr.shrines[sh]).map((sh) => `${SHRINE_NAMES[sh]} +${pr.shrines[sh]}`);
+    if (pr.triad) parts.push(`Triad Convergence +${pr.triad}`);
+    const other = pr.total - SHRINES.reduce((n, sh) => n + (pr.shrines[sh] ?? 0), 0) - pr.triad;
+    if (other > 0) parts.push(`effects +${other}`);
+    return parts.join(', ');
+  };
+
+  // ------------------------------------------------ disabled-card reasons
+  const playBlockers = (c: CardInstance): string[] => {
+    const def = getCard(c.cardId);
+    const out: string[] = [];
+    if (!meetsAttunement(me, def)) {
+      const have = def.order === 'unbound' ? ATTUNED_ORDERS.reduce((n, o) => n + me.attunement[o], 0) : me.attunement[def.order as keyof typeof me.attunement];
+      out.push(`${def.attunementReq} ${def.order === 'unbound' ? 'total' : ORDER_META[def.order].name} Attunement (you have ${have})`);
+    }
+    const cost = getCardCost(game, c.cardId);
+    if (cost > me.currentLoom) out.push(`${cost} Loom (you have ${me.currentLoom})`);
+    return out;
+  };
+
+  // ------------------------------------------------ first-match coach
+  const anyPlayable = legal.some((a) => a.type === 'play_unit' || a.type === 'play_spell');
+  const readyUnitCount = myTurn ? SHRINES.reduce((n, sh) => n + (['vanguard', 'sanctum'] as const).filter((sl) => { const u = me.board[sh][sl]; return !!u && legal.some((a) => 'unitId' in a && a.unitId === u.instanceId && a.type !== 'march'); }).length, 0) : 0;
+  const unitsOnBoard = SHRINES.reduce((n, sh) => n + (me.board[sh].vanguard ? 1 : 0) + (me.board[sh].sanctum ? 1 : 0), 0);
+  const coachCtx: CoachContext = {
+    myTurn,
+    turnNumber: game.turnNumber,
+    radianceToWin: RADIANCE_TO_WIN,
+    selectedHand:
+      selection.kind === 'hand' && selHand && selHandDef
+        ? {
+            isUnit: selHandDef.type === 'unit',
+            attunementUnmet: !meetsAttunement(me, selHandDef),
+            orderName: selHandDef.order === 'unbound' ? 'any' : ORDER_META[selHandDef.order].name,
+            playable: handPlays.length > 0,
+          }
+        : null,
+    unitSelected: selection.kind === 'unit',
+    hasKindledThisTurn: me.hasKindledThisTurn,
+    kindledEver: me.kindlePile.length > 0,
+    anyPlayable,
+    readyUnits: readyUnitCount,
+    unitsOnBoard,
+    projectedRadiance: myProjection?.total ?? 0,
+    wardenName: warden.name,
+  };
+  const seenTips = useMemo(() => new Set(coach.seen), [coach.seen]);
+  const coachTip = coach.enabled && game.phase === 'playing' ? pickCoachTip(coachCtx, seenTips) : null;
+  const learned = learnedCoachTips(coachCtx).filter((id) => !seenTips.has(id)).join(',');
+  const updateCoach = useCallback((fn: (c: CoachPrefs) => CoachPrefs) => {
+    setCoach((c) => {
+      const next = fn(c);
+      saveCoachPrefs(next);
+      return next;
+    });
+  }, []);
+  useEffect(() => {
+    if (learned) updateCoach((c) => ({ ...c, seen: [...c.seen, ...learned.split(',')] }));
+  }, [learned, updateCoach]);
+
   // ------------------------------------------------ inspector
   const selectedInspect: InspectRef | null =
     selection.kind === 'hand' || selection.kind === 'deployTarget'
@@ -808,6 +939,23 @@ export function BattlefieldScreen({
     const blessing = BLESSINGS[shrine];
     const nexusTarget = selection.kind === 'hand' && spellShrineTargets.has(shrine);
     const scored = callouts.some((c) => c.kind === 'shrine' && c.shrine === shrine);
+    // Forecast line: what this Shrine pays out if the active player ends the turn now.
+    const scoreNow = projection?.shrines[shrine] ?? 0;
+    const activeName = projection?.player === ME ? 'You' : warden.name;
+    const forecast: { text: string; cls: string; tip: string } =
+      game.phase !== 'playing' || !projection
+        ? { text: 'Shrine', cls: 'text-[#8a7f6c]/70', tip: '' }
+        : scoreNow > 0
+          ? projection.player === ME
+            ? { text: `You score +${scoreNow} at turn end`, cls: 'text-amber-200', tip: `You have more Power here (${mine} vs ${theirs}). End your turn now and you score +${scoreNow} Radiance here.` }
+            : { text: `${warden.name} scores +${scoreNow}`, cls: 'text-rose-300', tip: `${warden.name} has more Power here (${theirs} vs ${mine}) and scores +${scoreNow} Radiance if its turn ends like this.` }
+          : mine + theirs === 0
+            ? { text: 'Empty · no score', cls: 'text-[#8a7f6c]/80', tip: 'Nobody has Power here. The player with more Power when their turn ends scores this Shrine.' }
+            : lead === 'tie'
+              ? { text: `Tied ${mine}–${theirs} · no score`, cls: 'text-slate-300/90', tip: 'Tied Power: nobody scores here. You need strictly more Power than your rival.' }
+              : projection.player === ME
+                ? { text: `${warden.name} ahead by ${theirs - mine}`, cls: 'text-rose-300/90', tip: `You need more than ${theirs} Power here to score it at the end of your turn.` }
+                : { text: `You lead · ${activeName} can't score`, cls: 'text-emerald-300/90', tip: `You lead here (${mine} vs ${theirs}), so ${warden.name} won't score this Shrine unless it overtakes you this turn.` };
     return (
       <div
         key={shrine}
@@ -841,7 +989,12 @@ export function BattlefieldScreen({
             </div>
             <span className="w-4 text-amber-100">{mine}</span>
             {lead === 'me' && playerLeadsAll ? (
-              <span className="rounded-full border border-amber-100 bg-gradient-to-b from-amber-200 to-amber-500 px-1 text-[8.5px] text-amber-950 shadow-[0_0_10px_rgba(252,211,77,0.8)]">TRIAD +4!</span>
+              <span
+                className="rounded-full border border-amber-100 bg-gradient-to-b from-amber-200 to-amber-500 px-1 text-[8.5px] text-amber-950 shadow-[0_0_10px_rgba(252,211,77,0.8)]"
+                title="You lead at all three Shrines: ending your turn like this triggers a Triad Convergence bonus."
+              >
+                {myProjection?.triad ? `TRIAD +${myProjection.total}!` : 'TRIAD!'}
+              </span>
             ) : (
               <span className={`w-[50px] shrink-0 text-[8px] tracking-wide whitespace-nowrap uppercase ${lead === 'me' ? 'text-emerald-300' : lead === 'foe' ? 'text-rose-300' : 'text-slate-400'}`}>
                 {lead === 'me' ? 'You lead' : lead === 'foe' ? (foeLeadsAll ? 'Foe Triad' : 'Foe leads') : 'Tied'}
@@ -852,20 +1005,27 @@ export function BattlefieldScreen({
         {/* Slots */}
         <div className="relative min-h-0 flex-1">{renderEnemySlot(shrine, 'sanctum')}</div>
         <div className="relative min-h-0 flex-1">{renderEnemySlot(shrine, 'vanguard')}</div>
-        <button
-          type="button"
-          disabled={!nexusTarget}
-          onClick={() => clickNexus(shrine)}
-          className={`relative flex h-[20px] shrink-0 items-center justify-center gap-1.5 rounded-md text-[9px] font-bold tracking-[0.2em] uppercase transition-all ${
-            nexusTarget
-              ? 'animate-target-pulse border border-amber-300 bg-amber-500/25 text-amber-100 shadow-[0_0_14px_rgba(251,191,36,0.6)]'
-              : 'text-[#8a7f6c]/70'
-          }`}
-        >
-          <span className="h-px flex-1" style={{ background: `linear-gradient(90deg, transparent, ${SHRINE_COLORS[shrine].accent}66)` }} />
-          {nexusTarget ? `Target ${SHRINE_NAMES[shrine]}` : 'Nexus'}
-          <span className="h-px flex-1" style={{ background: `linear-gradient(90deg, ${SHRINE_COLORS[shrine].accent}66, transparent)` }} />
-        </button>
+        {nexusTarget ? (
+          <button
+            type="button"
+            onClick={() => clickNexus(shrine)}
+            className="relative flex h-[20px] shrink-0 animate-target-pulse items-center justify-center gap-1.5 rounded-md border border-amber-300 bg-amber-500/25 text-[9px] font-bold tracking-[0.12em] text-amber-100 uppercase shadow-[0_0_14px_rgba(251,191,36,0.6)] transition-all"
+          >
+            <span className="h-px flex-1" style={{ background: `linear-gradient(90deg, transparent, ${SHRINE_COLORS[shrine].accent}66)` }} />
+            Target {SHRINE_NAMES[shrine]}
+            <span className="h-px flex-1" style={{ background: `linear-gradient(90deg, ${SHRINE_COLORS[shrine].accent}66, transparent)` }} />
+          </button>
+        ) : (
+          <div
+            className="relative flex h-[20px] shrink-0 cursor-help items-center justify-center gap-1.5 text-[9px] font-bold tracking-[0.12em] uppercase"
+            title={forecast.tip}
+            data-testid="shrine-forecast"
+          >
+            <span className="h-px flex-1" style={{ background: `linear-gradient(90deg, transparent, ${SHRINE_COLORS[shrine].accent}66)` }} />
+            <span className={`whitespace-nowrap ${forecast.cls}`}>{forecast.text}</span>
+            <span className="h-px flex-1" style={{ background: `linear-gradient(90deg, ${SHRINE_COLORS[shrine].accent}66, transparent)` }} />
+          </div>
+        )}
         <div className="relative min-h-0 flex-1">{renderPlayerSlot(shrine, 'vanguard')}</div>
         <div className="relative min-h-0 flex-1">{renderPlayerSlot(shrine, 'sanctum')}</div>
       </div>
@@ -876,13 +1036,35 @@ export function BattlefieldScreen({
   const renderActionStrip = (): ReactNode => {
     if (game.phase === 'mulligan') return <span className="text-[12px] text-[#b5a890]">Choose which opening cards to keep…</span>;
     if (game.phase === 'gameover') return <span className="font-display text-[13px] font-bold text-amber-200">{game.winner === ME ? 'Victory!' : 'Defeat.'} The match is over.</span>;
-    if (!myTurn)
+    if (!myTurn) {
+      // Narrate the Warden's latest move this turn, so its play can be followed from the strip.
+      let latest: ChronicleEntry | null = null;
+      for (let i = chronicle.length - 1; i >= 0; i--) {
+        const e = chronicle[i]!;
+        if (e.turn !== game.turnNumber) break;
+        if (e.tone !== 'system') {
+          latest = e;
+          break;
+        }
+      }
+      const skipping = skipTurn === game.turnNumber;
       return (
-        <span className="flex items-center gap-2 text-[12px] text-rose-200/90">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />
-          {warden.name} is acting…
-        </span>
+        <>
+          <span className="flex min-w-0 items-center gap-2 text-[12px] text-rose-200/90" data-testid="ai-narration">
+            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-rose-400" />
+            <span className="shrink-0 font-display font-bold">{warden.name}'s turn</span>
+            {latest && (
+              <span key={latest.id} className={`min-w-0 animate-fade-in truncate ${TONE_CLASS[latest.tone]}`} title={latest.text}>
+                — {latest.text}
+              </span>
+            )}
+          </span>
+          <ActionButton onClick={() => setSkipTurn(game.turnNumber)} disabled={skipping} title="Play out the rest of the Warden's turn instantly (everything still goes to the Battle Chronicle)">
+            {skipping ? 'Skipping…' : 'Skip ▸▸'}
+          </ActionButton>
+        </>
       );
+    }
     const cancelBtn = (
       <ActionButton onClick={cancel} title="Cancel (Esc)">
         Cancel (Esc)
@@ -912,13 +1094,22 @@ export function BattlefieldScreen({
       const cost = getCardCost(game, selHand.cardId);
       const unmet = !meetsAttunement(me, selHandDef);
       let guide: string;
-      if (handPlays.length === 0) guide = unmet ? 'Attunement not yet met.' : cost > me.currentLoom ? `Needs ${cost} Loom (you have ${me.currentLoom}).` : 'No legal placement right now.';
-      else if (selHandDef.type === 'unit') guide = 'Choose a glowing open slot to deploy.';
+      let blocked = false;
+      if (handPlays.length === 0) {
+        blocked = true;
+        const needs = playBlockers(selHand);
+        if (needs.length) {
+          guide = `Can't play yet: needs ${needs.join(' and ')}.`;
+          if (unmet) guide += ` Kindle ${selHandDef.order === 'unbound' ? '' : `${ORDER_META[selHandDef.order].name} `}cards to raise Attunement.`;
+          else if (!me.hasKindledThisTurn && cost === me.currentLoom + 1) guide += ' Kindling another card gives +1 Loom now.';
+        } else if (selHandDef.type === 'unit') guide = "Can't play yet: no open slot it can deploy to.";
+        else guide = "Can't cast yet: it has no valid target right now.";
+      } else if (selHandDef.type === 'unit') guide = 'Click a glowing open slot to deploy it.';
       else if (untargetedSpell) guide = 'Ready to cast.';
-      else guide = spellShrineTargets.size ? 'Choose a Shrine Nexus to target.' : 'Choose a glowing target.';
+      else guide = spellShrineTargets.size ? 'Click a glowing Shrine line to target that Shrine.' : 'Click a glowing unit to target it.';
       return (
         <>
-          <span className="max-w-[340px] truncate text-[12px] text-[#e9dfca]">
+          <span className={`max-w-[640px] min-w-0 truncate text-[12px] ${blocked ? 'text-rose-200' : 'text-[#e9dfca]'}`} title={guide} data-testid="hand-guide">
             <span className="font-display font-bold text-amber-100">{selHandDef.name}</span> — {guide}
           </span>
           {untargetedSpell && (
@@ -929,7 +1120,7 @@ export function BattlefieldScreen({
           {canKindleSel && (
             <ActionButton tone="ember" onClick={() => dispatch({ type: 'kindle', cardInstanceId: selHand.instanceId })} title={`Kindle Echo: ${selHandDef.kindleText}`}>
               <FlameIcon className="mr-1 h-3.5 w-3.5" />
-              Kindle (+1 Loom &amp; Echo): {selHandDef.kindleText}
+              {handPlays.length ? 'Kindle instead (+1 Loom, Echo)' : 'Kindle it (+1 Loom, Echo)'}
             </ActionButton>
           )}
           {cancelBtn}
@@ -989,9 +1180,19 @@ export function BattlefieldScreen({
         </>
       );
     }
-    return (
-      <span className="text-[12px] text-[#b5a890]">
-        Select a card in hand or a glowing ready unit. {me.hasKindledThisTurn ? 'Kindle used this turn.' : 'You may Kindle one card this turn for +1 Loom.'}
+    const options: string[] = [];
+    if (anyPlayable) options.push('play a glowing card');
+    if (readyUnitCount > 0) options.push(`act with ${readyUnitCount} ready unit${readyUnitCount === 1 ? '' : 's'}`);
+    if (!me.hasKindledThisTurn && me.hand.length > 0) options.push('Kindle one card for +1 Loom');
+    const score = myProjection && myProjection.total > 0 ? `+${myProjection.total} Radiance` : null;
+    return options.length ? (
+      <span className="text-[12px] text-[#b5a890]" data-testid="turn-guide">
+        You can {options.length > 1 ? `${options.slice(0, -1).join(', ')} or ${options[options.length - 1]}` : options[0]}.
+        {score && <span className="text-amber-200/90"> Ending the turn now scores {score}.</span>}
+      </span>
+    ) : (
+      <span className="text-[12px] text-amber-100" data-testid="turn-guide">
+        Nothing left to do this turn — {score ? <>End Turn to score <span className="font-bold text-amber-200">{score}</span>.</> : 'End Turn (no Shrine would score right now).'}
       </span>
     );
   };
@@ -1025,7 +1226,7 @@ export function BattlefieldScreen({
         </div>
         <div className="flex-1" />
         <div className="flex items-center gap-1.5">
-          <IconButton onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))} title={`AI speed ${speed}x (click to toggle)`} active={speed === 2}>
+          <IconButton onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))} title={`AI speed ${speed}x (click to toggle the Warden's playback speed)`} active={speed === 2}>
             {speed}x
           </IconButton>
           <IconButton
@@ -1038,6 +1239,13 @@ export function BattlefieldScreen({
             title={muted ? 'Unmute sound' : 'Mute sound'}
           >
             {muted ? <SoundMutedIcon className="h-4 w-4" /> : <SoundOnIcon className="h-4 w-4" />}
+          </IconButton>
+          <IconButton
+            onClick={() => updateCoach((c) => (c.enabled ? { ...c, enabled: false } : { enabled: true, seen: [] }))}
+            title={coach.enabled ? 'Hide first-match tips' : 'Show first-match tips again'}
+            active={coach.enabled}
+          >
+            Tips
           </IconButton>
           <IconButton onClick={onOpenRules} title="Field Guide (rules)">
             ?
@@ -1064,11 +1272,11 @@ export function BattlefieldScreen({
       <main className="relative flex min-h-0 flex-1 gap-2.5 px-3 py-2">
         {/* Left rail */}
         <aside className="flex w-[188px] shrink-0 flex-col gap-2">
-          <div className="panel-brass rounded-xl px-2 pt-2 pb-1.5">
+          <div className="panel-brass shrink-0 rounded-xl px-2 pt-2 pb-1.5">
             <SundialWidget dial={game.dial} roundNumber={Math.max(1, game.roundNumber)} turnNumber={Math.max(1, game.turnNumber)} />
           </div>
           <div
-            className={`rounded-xl border px-2 py-1.5 text-center font-display text-[13px] font-bold tracking-widest uppercase transition-all ${
+            className={`shrink-0 rounded-xl border px-2 py-1.5 text-center font-display text-[13px] font-bold tracking-widest uppercase transition-all ${
               myTurn
                 ? 'border-amber-300/70 bg-gradient-to-b from-amber-500/25 to-amber-700/10 text-amber-100 shadow-[0_0_18px_-4px_rgba(252,211,77,0.7)]'
                 : game.phase === 'playing'
@@ -1078,7 +1286,7 @@ export function BattlefieldScreen({
           >
             {game.phase === 'mulligan' ? 'Mulligan' : game.phase === 'gameover' ? 'Match Over' : myTurn ? 'Your Turn' : 'Warden Acting…'}
           </div>
-          <div className="panel-brass flex min-h-0 flex-col gap-1 rounded-xl p-2">
+          <div className="panel-brass flex min-h-0 shrink flex-col gap-1 overflow-hidden rounded-xl p-2 [@media(max-height:780px)]:gap-0.5 [@media(max-height:780px)]:py-1.5">
             <span className="font-display text-[9.5px] font-bold tracking-widest text-rose-200/80 uppercase">Enemy Reveal</span>
             {reveal ? (
               <div key={reveal.id} className="flex animate-pop-in flex-col gap-1">
@@ -1092,7 +1300,7 @@ export function BattlefieldScreen({
               <span className="font-lore text-[12px] text-[#6f6656] italic">No cards revealed yet.</span>
             )}
           </div>
-          <button type="button" onClick={() => setPileTab('foeKindle')} className="btn-brass inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold">
+          <button type="button" onClick={() => setPileTab('foeKindle')} className="btn-brass inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold [@media(max-height:780px)]:hidden">
             <SearchIcon className="h-3.5 w-3.5" />
             Kindle / Discard Peek
           </button>
@@ -1133,6 +1341,13 @@ export function BattlefieldScreen({
 
         {/* Right rail */}
         <aside className="flex w-[248px] shrink-0 flex-col gap-2">
+          {coachTip && (
+            <CoachPanel
+              tip={coachTip}
+              onDismiss={() => updateCoach((c) => ({ ...c, seen: [...c.seen, coachTip.id] }))}
+              onDisable={() => updateCoach((c) => ({ ...c, enabled: false }))}
+            />
+          )}
           {inspectDef && (
             <div className="panel-brass flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto rounded-xl p-2">
               {inspectUnit && (
@@ -1187,7 +1402,7 @@ export function BattlefieldScreen({
       </div>
 
       {/* ============================ Player dock */}
-      <footer className="relative z-10 flex shrink-0 flex-col border-t border-[rgba(201,162,75,0.3)] bg-gradient-to-b from-[#16121b] to-[#0d0b10]">
+      <footer className="relative z-30 flex shrink-0 flex-col border-t border-[rgba(201,162,75,0.3)] bg-gradient-to-b from-[#16121b] to-[#0d0b10]">
         <div className="relative z-10 flex h-[44px] items-center gap-3 px-3" data-testid="player-status-bar">
           <div className={`h-9 w-9 shrink-0 overflow-hidden rounded-full border-2 ${myTurn ? 'border-amber-300 shadow-[0_0_12px_rgba(252,211,77,0.7)]' : 'border-amber-200/30'}`}>
             <WardenPortraitSvg warden="player" className="h-full w-full" />
@@ -1217,6 +1432,18 @@ export function BattlefieldScreen({
             <PileCount label="Kindled" value={me.kindlePile.length} onClick={() => setPileTab('myKindle')} title="View your kindled cards" />
           </div>
           <div className="flex-1" />
+          {myProjection && (
+            <span
+              className={`shrink-0 rounded-lg border px-2 py-0.5 text-right leading-tight ${myProjection.total > 0 ? 'border-amber-300/50 bg-amber-500/10' : 'border-white/10 bg-black/30'}`}
+              title={myProjection.total > 0 ? `Ending your turn now scores: ${projectionBreakdown(myProjection)}.` : 'You lead at no Shrine, so ending your turn now scores nothing.'}
+              data-testid="end-turn-forecast"
+            >
+              <span className="block text-[8.5px] tracking-wider text-[#a89d86] uppercase">End turn now</span>
+              <span className={`block font-display text-[12.5px] font-bold ${myProjection.wins ? 'text-amber-200' : myProjection.total > 0 ? 'text-amber-100' : 'text-[#8a7f6c]'}`}>
+                {myProjection.wins ? `+${myProjection.total} · Victory!` : myProjection.total > 0 ? `+${myProjection.total} Radiance` : 'No score'}
+              </span>
+            </span>
+          )}
           <button
             type="button"
             disabled={!myTurn}

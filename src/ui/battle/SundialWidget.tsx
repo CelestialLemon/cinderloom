@@ -134,12 +134,12 @@ export function SundialWidget({ dial, roundNumber, turnNumber, className = '' }:
           {DIAL_LABEL[dial]}
         </div>
         <p className="mt-0.5 text-[10.5px] leading-snug text-[#e9dfca]">{DIAL_RULES[dial]}</p>
-        <div className="mt-1 flex items-center justify-center gap-1 text-[10px] text-[#8a7f6c]">
+        <div className="mt-1 flex items-center justify-center gap-1 text-[10px] whitespace-nowrap text-[#8a7f6c]">
           <span>Next:</span>
           <DialPhaseIconSvg phase={next} className="h-3 w-3" />
           <span style={{ color: DIAL_COLOR[next] }}>{DIAL_LABEL[next]}</span>
           <span className="opacity-60">·</span>
-          <span>
+          <span className="whitespace-nowrap">
             Round {roundNumber} • Turn {turnNumber}
           </span>
         </div>
