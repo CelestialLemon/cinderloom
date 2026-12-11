@@ -76,6 +76,24 @@ in `localStorage`.
 
 ---
 
+## Playing / Deploys
+
+- **Play (stable):** https://celestiallemon.github.io/cinderloom/main/
+- **Play (dev):** https://celestiallemon.github.io/cinderloom/dev/
+
+Both are on GitHub Pages and rebuild automatically. Every push to `main` or
+`dev` runs `.github/workflows/pages.yml`, which typechecks, tests and builds
+the branch, then `.github/scripts/pages.sh` puts `dist/` into that branch's
+folder on the `gh-pages` branch. Each pull request from this repo also gets a
+preview at `/cinderloom/pr-<number>/`, linked in a comment on the PR and
+removed when it closes. `.github/workflows/ci.yml` runs typecheck, tests and
+the build on every push and PR to `main` and `dev`.
+
+Branch policy: work lands on `dev`, and `dev` is promoted to `main` when it's
+stable.
+
+---
+
 ## Quickstart
 
 ```bash
