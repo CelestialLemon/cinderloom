@@ -243,7 +243,7 @@ export function describeEvents(
   };
 
   for (const e of events) {
-    const combatEvent = e.type === 'UNIT_DAMAGED' || e.type === 'AEGIS_BROKEN' || e.type === 'UNIT_DIED';
+    const combatEvent = e.type === 'UNIT_DAMAGED' || e.type === 'AEGIS_BROKEN' || e.type === 'UNIT_DIED' || e.type === 'TETHER_GUARDED';
     if (!combatEvent) combat = false;
     switch (e.type) {
       case 'MULLIGAN':
@@ -287,6 +287,14 @@ export function describeEvents(
           const aegisJustBroke = prev && prev.kind === 'unit' && prev.unitId === e.unitId && prev.tone === 'aegis';
           if (!aegisJustBroke) unitCallout(e.unitId, 'Blocked', 'blocked');
         }
+        break;
+      case 'TETHER_GUARDED':
+        unitCallout(e.tetherId, 'TETHER', 'keyword');
+        push(`${unitName(e.tetherId)} takes the blow for ${unitName(e.vanguardId)} (Tether, ${e.amount})`, 'combat');
+        break;
+      case 'RESONANCE_TRIGGERED':
+        unitCallout(e.unitId, 'RESONANCE', 'keyword');
+        push(`${whose(e.player)[0]!.toUpperCase()}${whose(e.player).slice(1)} ${cardName(e.cardId)} resonates at ${SHRINE_NAMES[e.shrine]}`, 'dial', e.player);
         break;
       case 'AEGIS_BROKEN':
         unitCallout(e.unitId, 'AEGIS!', 'aegis');

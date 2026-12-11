@@ -37,11 +37,13 @@ import {
   plantBanner,
   pop,
   projectile,
+  resonancePulse,
   shake,
   shatter,
   slash,
   sweep,
-  triadBeams,
+  tetherChain,
+  triadConvergence,
 } from './effects';
 import { FxStage, centerOf, sanitizeClone, type Pt } from './primitives';
 import { getAnimMode, type AnimMode } from './settings';
@@ -53,6 +55,8 @@ export interface FxBatchOptions {
   scale?: number;
   /** Local player's seat. */
   perspective?: PlayerIndex;
+  /** Display names per seat, for set-piece titles ("Morwen holds all three Shrines!"). */
+  names?: readonly [string, string];
 }
 
 interface Captured {
@@ -66,6 +70,7 @@ interface Pending {
   scale: number;
   mode: AnimMode;
   perspective: PlayerIndex;
+  names: readonly [string, string];
   hands: Map<string, Captured>;
   units: Map<string, Captured>;
   handBefore: Set<string>;
@@ -75,6 +80,11 @@ const SCORE_COLOR: Readonly<Record<'me' | 'foe', { color: string; core: string; 
   me: { color: '#fbbf24', core: '#fffbeb', glow: 'rgba(252,211,77,0.9)', flag: '#d97706' },
   foe: { color: '#fb7185', core: '#fff1f2', glow: 'rgba(251,113,133,0.9)', flag: '#be123c' },
 };
+
+/** Tether chains are glass-blue; Resonance rings are eclipse-violet. */
+export const TETHER_COLOR = '#7dd3fc';
+export const RESONANCE_COLOR = '#c4b5fd';
+const SHRINE_ORDER = ['verdant', 'crown', 'cinder'] as const;
 
 export const DIAL_SWEEP: Readonly<Record<string, string>> = { dawn: '#fda4af', zenith: '#fde047', eclipse: '#a78bfa' };
 
@@ -157,6 +167,7 @@ export class FxDirector {
       scale: Math.max(0.2, opts.scale ?? 1),
       mode,
       perspective,
+      names: opts.names ?? ['You', 'Warden'],
       hands: new Map(),
       units: new Map(),
       handBefore: new Set(before.players[perspective].hand.map((c) => c.instanceId)),
@@ -267,6 +278,10 @@ export class FxDirector {
       } else if (e.type === 'SHRINE_SCORED' || e.type === 'SHRINE_CLAIMED') {
         const b = fxBox({ kind: 'shrine', shrine: e.shrine });
         if (b) boxGlow(s, b, { color: SCORE_COLOR[e.player === p.perspective ? 'me' : 'foe'].glow, radius: 12, dur: 520, fill: true });
+      } else if (e.type === 'TETHER_GUARDED' || e.type === 'RESONANCE_TRIGGERED') {
+        const id = e.type === 'TETHER_GUARDED' ? e.tetherId : e.unitId;
+        const b = fxBox({ kind: 'unit', id }) ?? p.units.get(id)?.box ?? null;
+        if (b) boxGlow(s, b, { color: e.type === 'TETHER_GUARDED' ? TETHER_COLOR : RESONANCE_COLOR, dur: 520, strength: 16 });
       }
     }
     return 120;
@@ -297,6 +312,8 @@ export class FxDirector {
     const bump = (ms: number) => {
       end = Math.max(end, ms);
     };
+    /** Set-piece beats (Triad) that the Warden must not cut short with its next move. */
+    let floor = 0;
     /** When each unit's next incoming blow lands (set by strikes / volleys). */
     const hitAt = new Map<string, number>();
     const lastHit = new Map<string, number>();
@@ -304,10 +321,20 @@ export class FxDirector {
     let scoringShrine: ShrineId | null = null;
     let claimShrine: ShrineId | null = null;
     let triadAt = -1;
+    /** A Sundial turn in the same batch waits for the Triad set-piece to clear the board centre. */
+    let afterTriad = 0;
     const lastRadianceIdx = new Map<PlayerIndex, number>();
+    const radianceSum = new Map<PlayerIndex, number>();
     p.events.forEach((e, i) => {
-      if (e.type === 'RADIANCE_GAINED') lastRadianceIdx.set(e.player, i);
+      if (e.type !== 'RADIANCE_GAINED') return;
+      lastRadianceIdx.set(e.player, i);
+      radianceSum.set(e.player, (radianceSum.get(e.player) ?? 0) + e.amount);
     });
+    /** Where the Triad beams converge (Triad Radiance motes rise from here). */
+    const triadHeart = (): Pt | null => {
+      const board = fxBox({ kind: 'board' });
+      return board ? { x: board.x + board.w / 2, y: board.y + board.h * 0.5 } : null;
+    };
     let drawIdx = 0;
 
     p.events.forEach((e, idx) => {
@@ -438,6 +465,34 @@ export class FxDirector {
           hitAt.set(e.targetId, t + 360);
           t += 400;
           bump(t + 200);
+          break;
+        }
+        case 'TETHER_GUARDED': {
+          // The blow meant for the Vanguard lands on the Tether guardian instead.
+          const incoming = hitAt.get(e.vanguardId);
+          hitAt.delete(e.vanguardId);
+          const tb = unitBox(e.tetherId);
+          const vb = unitBox(e.vanguardId);
+          const when = incoming ?? t;
+          const chainAt = Math.max(0, when - 130);
+          if (tb && vb) s.at(chainAt, () => tetherChain(s, tb, vb, TETHER_COLOR));
+          sfx('tether', chainAt);
+          if (incoming !== undefined) hitAt.set(e.tetherId, when + 40);
+          else {
+            // Spell / Scorch damage: let the chain snap taut before the hit.
+            t += 150;
+          }
+          bump(chainAt + 820);
+          break;
+        }
+        case 'RESONANCE_TRIGGERED': {
+          const when = t;
+          const shrine = e.shrine;
+          const id = e.unitId;
+          s.at(when, () => resonancePulse(s, fxBox({ kind: 'shrineHead', shrine }), unitBox(id), RESONANCE_COLOR));
+          sfx('resonance', when);
+          t += 380;
+          bump(when + 1000);
           break;
         }
         case 'AEGIS_BROKEN': {
@@ -571,32 +626,42 @@ export class FxDirector {
           break;
         }
         case 'TRIAD_CONVERGENCE': {
-          const heads = (['verdant', 'crown', 'cinder'] as const).map((sh) => fxBox({ kind: 'shrineHead', shrine: sh })).filter((b): b is Box => !!b);
           const col = tone(e.player);
-          const pts = heads.map((h) => ({ x: h.x + h.w / 2, y: h.y + h.h / 2 }));
           t += 120;
-          s.at(t, () => triadBeams(s, pts, e.player === me ? '#fde68a' : '#fda4af'));
-          for (const sh of ['verdant', 'crown', 'cinder'] as const) {
+          s.at(t, () => {
+            // Read the crests at play time so a resize mid-batch still lines up.
+            const crestEls = SHRINE_ORDER.map((sh) => fxEl({ kind: 'shrineCrest', shrine: sh }));
+            const crests = SHRINE_ORDER.map((sh, i) => boxOf(crestEls[i]) ?? fxBox({ kind: 'shrineHead', shrine: sh }))
+              .filter((b): b is Box => !!b)
+              .map(centerOf);
+            const title = e.player === me ? 'You hold all three Shrines!' : `${p.names[e.player]} holds all three Shrines!`;
+            triadConvergence(s, { crests, sigils: crestEls.map((el) => el?.querySelector('svg') ?? null), board: fxBox({ kind: 'board' }), color: col.color, core: col.core, glow: col.glow, subtitle: title });
+            for (const el of crestEls) pop(s, el, 1.5, 420);
+          });
+          for (const sh of SHRINE_ORDER) {
             const b = fxBox({ kind: 'shrine', shrine: sh });
-            if (b) s.at(t + 300, () => boxGlow(s, b, { color: col.glow, radius: 12, dur: 700, strength: 34, fill: true }));
+            if (b) s.at(t + 320, () => boxGlow(s, b, { color: col.glow, radius: 12, dur: 900, strength: 34, fill: true }));
           }
           sfx('triad', t);
           sfx('triadSwell', t + 280);
-          triadAt = t + 360;
-          t += 480;
-          bump(t + 800);
+          triadAt = t + 700;
+          floor = Math.max(floor, t + 1600);
+          afterTriad = t + 1700;
+          t += 760;
+          bump(t + 1300);
           break;
         }
         case 'RADIANCE_GAINED': {
           const col = tone(e.player);
-          const target = fxEl({ kind: 'radianceNum', player: e.player }) ?? fxEl({ kind: 'radiance', player: e.player });
-          const tb = boxOf(target);
+          const seat = e.player;
+          const target = (): HTMLElement | null => fxEl({ kind: 'radianceNum', player: seat }) ?? fxEl({ kind: 'radiance', player: seat });
           let from: Pt | null = null;
           const shrineSrc = e.source === 'shrine' ? scoringShrine : e.source === 'claim' ? claimShrine : null;
           if (shrineSrc) {
             const head = fxBox({ kind: 'shrineHead', shrine: shrineSrc });
             if (head) from = centerOf(head);
           }
+          if (!from && e.source === 'triad') from = triadHeart();
           if (!from) {
             const board = fxBox({ kind: 'board' });
             if (board) from = { x: board.x + board.w / 2, y: board.y + board.h / 2 };
@@ -604,24 +669,27 @@ export class FxDirector {
           const depart = Math.max(t, e.source === 'triad' ? triadAt : t);
           const DUR = 520;
           const arrive = depart + DUR + 60;
-          if (from && tb) {
+          if (from) {
             const f = from;
-            s.at(depart, () => motes(s, f, centerOf(tb), { count: Math.min(7, 2 + e.amount * 2), color: col.color, core: col.core, dur: DUR, stagger: 40, size: e.source === 'triad' ? 9 : 7, lift: 90 }));
+            s.at(depart, () => {
+              const tb = boxOf(target());
+              if (tb) motes(s, f, centerOf(tb), { count: Math.min(7, 2 + e.amount * 2), color: col.color, core: col.core, dur: DUR, stagger: 40, size: e.source === 'triad' ? 9 : 7, lift: 90 });
+            });
           }
-          const last = lastRadianceIdx.get(e.player) === idx;
-          const seat = e.player;
+          const last = lastRadianceIdx.get(seat) === idx;
           const total = e.total;
-          const amount = e.amount;
+          const sum = radianceSum.get(seat) ?? e.amount;
           s.at(arrive, () => {
             if (last) this.holds.clear(`radiance:${seat}`);
             else this.holds.set(`radiance:${seat}`, total);
-            pop(s, target, 1.35, 320);
-            if (tb) {
-              burst(s, centerOf(tb), { count: 6, colors: [col.color, col.core], size: [2.5, 4], dist: [10, 26], dur: [260, 420] });
-              // The counter sits at a screen edge: float the gain toward the board.
-              const up = tb.y > window.innerHeight / 2;
-              floatText(s, { x: tb.x + tb.w / 2, y: up ? tb.y - 4 : tb.y + tb.h + 18 }, `+${amount}`, { color: col.color, outline: '#1a0f02', size: 16, dur: 760 });
-            }
+            const el = target();
+            pop(s, el, 1.35, 320);
+            const tb = boxOf(el);
+            if (!tb) return;
+            burst(s, centerOf(tb), { count: 6, colors: [col.color, col.core], size: [2.5, 4], dist: [10, 26], dur: [260, 420] });
+            // One label per batch with the batch's total, popped beside the counter
+            // (over the bar's growing end) so it never stacks or leaves the HUD row.
+            if (last) floatText(s, { x: tb.x - 14, y: tb.y + tb.h / 2 - 8 }, `+${sum}`, { color: col.color, outline: '#1a0f02', size: 17, dur: 900, rise: 0.4 });
           });
           sfx('mote', arrive - 20);
           t += 110;
@@ -629,11 +697,15 @@ export class FxDirector {
           break;
         }
         case 'DIAL_TURNED': {
+          t = Math.max(t, afterTriad);
           const board = fxBox({ kind: 'board' });
           const color = DIAL_SWEEP[e.to] ?? '#fde68a';
           if (board) s.at(t, () => sweep(s, board, color));
           const dial = fxEl({ kind: 'dial' });
           s.at(t + 120, () => pop(s, dial, 1.06, 420));
+          // The "Sundial turns" banner mounted with the batch: hold its entrance for this beat.
+          const banner = document.querySelector<HTMLElement>('[data-fx-banner="dial"]');
+          if (banner && t > 0) banner.style.animationDelay = `${Math.round(t * p.scale)}ms`;
           sfx('dialTurn', t);
           t += 320;
           bump(t + 500);
@@ -661,7 +733,7 @@ export class FxDirector {
     }
     // Safety: never let a hold outlive its timeline.
     s.at(end + 200, () => this.holds.clear());
-    return Math.max(t, Math.min(end, t + 260));
+    return Math.max(t, Math.min(end, t + 260), floor);
   }
 }
 

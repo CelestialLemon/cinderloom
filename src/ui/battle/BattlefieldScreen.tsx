@@ -119,6 +119,13 @@ const AI_SKIP_DELAY = 30;
 /** Safety valve: force the AI to end its turn after this many actions. */
 const AI_STEP_LIMIT = 60;
 const CALLOUT_MS = 1700;
+/** Extra mount time for Sundial / Triad banners (their CSS animation can be delayed to the FX beat). */
+const BANNER_EXTRA_MS = 2600;
+/** When a Triad and a Sundial turn land in one batch (Reduced mode), the dial banner follows the Triad one. */
+const BANNER_QUEUE_MS = 1500;
+const isBanner = (c: Callout): boolean => c.kind === 'dial' || c.kind === 'triad';
+/** How long the Warden's end-of-turn recap stays in the action strip. */
+const WARDEN_RECAP_MS = 3200;
 
 const BLESSINGS: Readonly<Record<ShrineId, { label: string; tip: string; color: string }>> = {
   verdant: { label: 'Mend', tip: 'Blessing — Mend: when you score this Shrine, heal your units here by 1.', color: '#bef264' },
@@ -515,6 +522,8 @@ export function BattlefieldScreen({
   const [coach, setCoach] = useState<CoachPrefs>(() => loadCoachPrefs());
   /** Turn number whose remaining Warden actions the player chose to skip through. */
   const [skipTurn, setSkipTurn] = useState<number | null>(null);
+  /** What the Warden's final move resolved (holds, Resonance, Triad…), echoed briefly after its turn ends. */
+  const [wardenRecap, setWardenRecap] = useState<{ id: number; text: string } | null>(null);
 
   const idRef = useRef(1);
   const aiStepRef = useRef(0);
@@ -546,18 +555,22 @@ export function BattlefieldScreen({
    */
   const commit = useCallback(
     (before: GameState, res: ActionResult, fx: { instant?: boolean; scale?: number } = {}) => {
-      fxDirector.prepare(before, res.events, { perspective: ME, instant: fx.instant, scale: fx.scale });
+      fxDirector.prepare(before, res.events, { perspective: ME, instant: fx.instant, scale: fx.scale, names: ['You', warden.name] });
       const batch = describeEvents(res.events, before, res.state, idRef.current, { names: ['You', warden.name], perspective: ME });
       idRef.current = batch.nextId;
       setGame(res.state);
       setStats((s) => accumulateStats(s, res.events));
       if (batch.entries.length) setChronicle((c) => [...c, ...batch.entries].slice(-160));
       if (batch.callouts.length) {
-        const ids = new Set(batch.callouts.map((c) => c.id));
+        const ids = new Set(batch.callouts.filter((c) => !isBanner(c)).map((c) => c.id));
+        const bannerIds = new Set(batch.callouts.filter(isBanner).map((c) => c.id));
         setCallouts((c) => [...c, ...batch.callouts]);
         later(() => setCallouts((c) => c.filter((x) => !ids.has(x.id))), CALLOUT_MS);
+        // Banners may wait for their FX beat (or queue behind a Triad banner): keep them mounted longer.
+        if (bannerIds.size) later(() => setCallouts((c) => c.filter((x) => !bannerIds.has(x.id))), CALLOUT_MS + BANNER_EXTRA_MS);
       }
       if (batch.reveal) setReveal(batch.reveal);
+      return batch.entries;
     },
     [warden.name, later],
   );
@@ -629,13 +642,24 @@ export function BattlefieldScreen({
         }
       }
       const res = tryApplyAction(game, action) ?? tryApplyAction(game, { type: 'end_turn' });
-      if (res && !cancelled) commit(game, res, skipping ? { instant: true } : { scale: AI_FX_SCALE[speed] });
+      if (!res || cancelled) return;
+      const entries = commit(game, res, skipping ? { instant: true } : { scale: AI_FX_SCALE[speed] });
+      // The turn just passed back: the narration bar is about to vanish, so keep the
+      // Warden's end-of-turn resolution (Shrine holds, Resonance, Triad) readable for a moment.
+      if (res.state.phase === 'playing' && res.state.activePlayer === ME) {
+        const notable = entries.filter((e) => e.turn === game.turnNumber && e.tone !== 'system').map((e) => e.text);
+        if (notable.length) {
+          const id = Date.now();
+          setWardenRecap({ id, text: notable.slice(-3).join(' · ') });
+          later(() => setWardenRecap((r) => (r?.id === id ? null : r)), WARDEN_RECAP_MS);
+        }
+      }
     }, wait);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [game, speed, skipTurn, warden.tier, commit]);
+  }, [game, speed, skipTurn, warden.tier, commit, later]);
 
   // ------------------------------------------------ match end
   useEffect(() => {
@@ -824,7 +848,11 @@ export function BattlefieldScreen({
   const playerLeadsAll = SHRINES.every((s) => getShrinePower(game, ME, s) > getShrinePower(game, FOE, s));
   const foeLeadsAll = SHRINES.every((s) => getShrinePower(game, FOE, s) > getShrinePower(game, ME, s));
 
-  const banner = [...callouts].reverse().find((c) => c.kind === 'dial' || c.kind === 'triad') ?? null;
+  // In Full mode the FX director stages the Triad itself (title included) and delays the
+  // Sundial banner to its sweep; in Reduced mode a Triad banner plays first and the dial follows.
+  const dialBanner = [...callouts].reverse().find((c): c is Extract<Callout, { kind: 'dial' }> => c.kind === 'dial') ?? null;
+  const triadBanner = animMode === 'full' ? null : ([...callouts].reverse().find((c): c is Extract<Callout, { kind: 'triad' }> => c.kind === 'triad') ?? null);
+  const banners = [triadBanner, dialBanner].filter((b): b is NonNullable<typeof b> => !!b).sort((a, b) => a.id - b.id);
 
   // ------------------------------------------------ end-of-turn projection
   const projection = useMemo(() => projectEndOfTurn(game), [game]);
@@ -1039,7 +1067,9 @@ export function BattlefieldScreen({
         {/* Header */}
         <div className="relative flex h-[44px] shrink-0 flex-col justify-center gap-0.5 rounded-lg bg-black/35 px-1.5" {...fxAttr.shrineHead(shrine)}>
           <div className="flex items-center gap-1.5">
-            <ShrineCrestSvg shrine={shrine} className="h-6 w-6 shrink-0" />
+            <span className="inline-flex h-6 w-6 shrink-0" {...fxAttr.shrineCrest(shrine)}>
+              <ShrineCrestSvg shrine={shrine} className="h-6 w-6" />
+            </span>
             <span className="min-w-0 flex-1 truncate font-display text-[12px] font-bold tracking-wider text-[#fbf3e0]">{SHRINE_NAMES[shrine]}</span>
             <span
               className="shrink-0 cursor-help rounded-full border px-1.5 text-[9px] font-bold tracking-wider uppercase"
@@ -1253,6 +1283,16 @@ export function BattlefieldScreen({
         </>
       );
     }
+    if (wardenRecap) {
+      return (
+        <span key={wardenRecap.id} className="flex min-w-0 animate-fade-in items-center gap-2 text-[12px] text-rose-200/90" data-testid="ai-recap">
+          <span className="shrink-0 font-display font-bold">{warden.name}'s turn ends</span>
+          <span className="min-w-0 truncate text-violet-100/90" title={wardenRecap.text}>
+            — {wardenRecap.text}
+          </span>
+        </span>
+      );
+    }
     const options: string[] = [];
     if (anyPlayable) options.push('play a glowing card');
     if (readyUnitCount > 0) options.push(`act with ${readyUnitCount} ready unit${readyUnitCount === 1 ? '' : 's'}`);
@@ -1387,15 +1427,17 @@ export function BattlefieldScreen({
         <section className="relative grid min-w-0 flex-1 grid-cols-3 gap-2.5" {...fxAttr.board()}>
           <AmbientBoard dial={game.dial} mode={animMode} />
           {SHRINES.map(renderShrine)}
-          {banner && (
+          {banners.map((banner) => (
             <div
               key={banner.id}
+              data-fx-banner={banner.kind}
               className="animate-banner pointer-events-none absolute top-1/2 left-1/2 z-30 rounded-2xl border-2 px-8 py-3 text-center shadow-2xl backdrop-blur-sm"
-              style={
-                banner.kind === 'dial'
+              style={{
+                ...(banner.kind === 'dial'
                   ? { borderColor: DIAL_COLOR[banner.to], background: 'rgba(15,12,20,0.88)', boxShadow: `0 0 40px ${DIAL_COLOR[banner.to]}66` }
-                  : { borderColor: '#fde68a', background: 'rgba(40,26,6,0.9)', boxShadow: '0 0 50px rgba(252,211,77,0.6)' }
-              }
+                  : { borderColor: '#fde68a', background: 'rgba(40,26,6,0.9)', boxShadow: '0 0 50px rgba(252,211,77,0.6)' }),
+                ...(banner.kind === 'dial' && triadBanner && triadBanner.id < banner.id ? { animationDelay: `${BANNER_QUEUE_MS}ms` } : null),
+              }}
             >
               {banner.kind === 'dial' ? (
                 <div className="flex items-center gap-3">
@@ -1407,14 +1449,14 @@ export function BattlefieldScreen({
                     </div>
                   </div>
                 </div>
-              ) : banner.kind === 'triad' ? (
+              ) : (
                 <div>
                   <div className="font-display text-2xl font-bold tracking-widest text-gilded uppercase">Triad Convergence</div>
                   <div className="text-[12px] text-amber-100">{banner.player === ME ? 'You hold' : `${warden.name} holds`} all three Shrines!</div>
                 </div>
-              ) : null}
+              )}
             </div>
-          )}
+          ))}
         </section>
 
         {/* Right rail */}
@@ -1620,7 +1662,7 @@ export function BattlefieldScreen({
           </div>
         </div>
       )}
-      {game.phase === 'mulligan' && <MulliganOverlay hand={me.hand} warden={warden} onConfirm={confirmMulligan} />}
+      {game.phase === 'mulligan' && <MulliganOverlay hand={me.hand} warden={warden} seat={ME} modifiers={modifiers} onConfirm={confirmMulligan} />}
       {game.phase === 'gameover' && showSummary && (
         <MatchSummaryModal
           warden={warden}

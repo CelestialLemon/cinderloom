@@ -60,3 +60,15 @@ describe('learnedCoachTips', () => {
     );
   });
 });
+
+describe('openingHandTipLead', () => {
+  it('quotes engine hand sizes for both seats (the second seat draws on its first turn)', async () => {
+    const { OPENING_HAND } = await import('../../../engine');
+    const { firstTurnHandSize, openingHandTipLead } = await import('../coach');
+    expect(firstTurnHandSize(0)).toBe(OPENING_HAND[0]);
+    expect(firstTurnHandSize(1)).toBe(OPENING_HAND[1] + 1);
+    expect(openingHandTipLead(0)).toContain(`Turn 1 with ${OPENING_HAND[0]} cards`);
+    expect(openingHandTipLead(1)).toContain(`${OPENING_HAND[1] + 1} cards`);
+    expect(firstTurnHandSize(0, { seats: [{ openingHandBonus: 1 }, {}] })).toBe(OPENING_HAND[0] + 1);
+  });
+});

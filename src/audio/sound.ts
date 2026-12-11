@@ -26,7 +26,9 @@ export type SoundEffect =
   | 'impact'
   | 'death'
   | 'plant'
-  | 'triadSwell';
+  | 'triadSwell'
+  | 'tether'
+  | 'resonance';
 
 export const SOUND_EFFECTS: readonly SoundEffect[] = [
   'cardDraw',
@@ -52,6 +54,8 @@ export const SOUND_EFFECTS: readonly SoundEffect[] = [
   'death',
   'plant',
   'triadSwell',
+  'tether',
+  'resonance',
 ];
 
 const STORAGE_MUTED = 'cinderloom.sfx.muted';
@@ -474,6 +478,18 @@ export class SoundEngine {
         );
         this.tone(st(98, 0), t, 2.4, 0.12, { type: 'sine', attack: 0.4 }, 0.6);
         break;
+      case 'tether':
+        // A glass chain snapping taut: bright metallic clinks over a short low tug.
+        [0, 0.035, 0.07].forEach((d, i) => this.tone(st(2093, i * 3), t + d, 0.22, 0.05, { type: 'triangle', attack: 0.002 }, 0.6));
+        this.noise(t, 0.1, 0.18, { type: 'bandpass', freq: 4200, q: 4 }, 0.3);
+        this.tone(130, t + 0.02, 0.16, 0.22, { freqEnd: 85 }, 0.2);
+        break;
+      case 'resonance':
+        // The Shrine hums: a soft bell fifth with a slow shimmer.
+        this.bell(st(587.3, 0), t, 2, 0.1, 0.9);
+        this.bell(st(587.3, 7), t + 0.08, 1.8, 0.06, 0.9);
+        this.tone(st(293.7, 0), t, 1.2, 0.06, { type: 'triangle', attack: 0.12 }, 0.8);
+        break;
       case 'victory':
         [
           [0, 0],
@@ -518,6 +534,8 @@ const PRIORITY: Readonly<Record<SoundEffect, number>> = {
   freeze: 60,
   claim: 56,
   channel: 55,
+  resonance: 54,
+  tether: 53,
   volley: 52,
   strike: 50,
   kindle: 45,
@@ -557,6 +575,10 @@ export function eventToSound(event: GameEvent, perspective: PlayerIndex = 0): So
       return 'volley';
     case 'COMBAT_STRIKE':
       return 'strike';
+    case 'TETHER_GUARDED':
+      return 'tether';
+    case 'RESONANCE_TRIGGERED':
+      return 'resonance';
     case 'CARD_KINDLED':
       return 'kindle';
     case 'UNIT_DEPLOYED':

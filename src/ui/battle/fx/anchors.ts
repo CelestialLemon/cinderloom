@@ -11,6 +11,7 @@ export type FxAnchor =
   | { kind: 'hand'; id: string }
   | { kind: 'shrine'; shrine: ShrineId }
   | { kind: 'shrineHead'; shrine: ShrineId }
+  | { kind: 'shrineCrest'; shrine: ShrineId }
   | { kind: 'radiance'; player: PlayerIndex }
   | { kind: 'radianceNum'; player: PlayerIndex }
   | { kind: 'loom'; player: PlayerIndex }
@@ -26,6 +27,7 @@ export const fxAttr = {
   hand: (id: string) => ({ 'data-fx-hand': id }),
   shrine: (shrine: ShrineId) => ({ 'data-fx-shrine': shrine }),
   shrineHead: (shrine: ShrineId) => ({ 'data-fx-shrine-head': shrine }),
+  shrineCrest: (shrine: ShrineId) => ({ 'data-fx-shrine-crest': shrine }),
   radiance: (player: PlayerIndex) => ({ 'data-fx-radiance': String(player) }),
   radianceNum: (player: PlayerIndex) => ({ 'data-fx-radiance-num': String(player) }),
   loom: (player: PlayerIndex) => ({ 'data-fx-loom': String(player) }),
@@ -49,6 +51,8 @@ function selector(a: FxAnchor): string {
       return `[data-fx-shrine="${a.shrine}"]`;
     case 'shrineHead':
       return `[data-fx-shrine-head="${a.shrine}"]`;
+    case 'shrineCrest':
+      return `[data-fx-shrine-crest="${a.shrine}"]`;
     case 'radiance':
       return `[data-fx-radiance="${a.player}"]`;
     case 'radianceNum':

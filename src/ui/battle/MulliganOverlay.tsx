@@ -1,13 +1,18 @@
 // Cinderloom — opening-hand mulligan overlay shown over the Battlefield.
 import { useLayoutEffect, useRef, useState, type ReactElement } from 'react';
-import { MAX_LOOM_CAP, OPENING_HAND, getCard, type CardInstance, type Warden } from '../../engine';
+import { MAX_LOOM_CAP, getCard, type CardInstance, type MatchModifiers, type PlayerIndex, type Warden } from '../../engine';
 import { WardenPortraitSvg } from '../../art';
 import { soundEngine } from '../../audio';
 import { CardView } from '../components/CardView';
+import { openingHandTipLead } from './coach';
 
 export interface MulliganOverlayProps {
   hand: readonly CardInstance[];
   warden: Warden;
+  /** The local player's seat (decides the first-turn hand size in the tip). */
+  seat?: PlayerIndex;
+  /** Match modifiers (Trial relics / Ascendant can add opening cards). */
+  modifiers?: MatchModifiers;
   /** Instance ids to redraw (empty = keep all). */
   onConfirm: (redrawIds: string[]) => void;
 }
@@ -53,7 +58,7 @@ export function layoutHand(count: number, areaW: number, areaH: number): HandLay
   return { scale, perRow, panelW: Math.max(640, Math.min(MAX_PANEL_W, rowW + PANEL_PAD_X)) };
 }
 
-export function MulliganOverlay({ hand, warden, onConfirm }: MulliganOverlayProps): ReactElement {
+export function MulliganOverlay({ hand, warden, seat = 0, modifiers, onConfirm }: MulliganOverlayProps): ReactElement {
   const [marked, setMarked] = useState<ReadonlySet<string>>(() => new Set());
   const rootRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<{ w: number; h: number }>(() => (typeof window === 'undefined' ? { w: 1440, h: 900 } : { w: window.innerWidth, h: window.innerHeight }));
@@ -134,7 +139,7 @@ export function MulliganOverlay({ hand, warden, onConfirm }: MulliganOverlayProp
         </div>
         <div className="w-full max-w-[880px] rounded-lg border border-orange-400/30 bg-orange-500/10 px-3 py-2 text-[12px] leading-snug text-orange-50/90">
           <span className="font-display font-bold text-orange-300">Tip · </span>
-          You start Turn 1 with {OPENING_HAND[0]} cards and 1 Loom. Once per turn you may <span className="font-semibold text-orange-200">Kindle</span> any card
+          {openingHandTipLead(seat, modifiers)} Once per turn you may <span className="font-semibold text-orange-200">Kindle</span> any card
           from hand for +1 max Loom (up to {MAX_LOOM_CAP}), +1 Attunement in its Order and its Kindle Echo — great for cards you can't use yet.
         </div>
         <button type="button" onClick={confirm} className="btn-ember rounded-xl px-10 py-2.5 font-display text-base font-bold tracking-[0.14em] uppercase">

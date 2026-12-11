@@ -40,6 +40,29 @@ describe('chronicle: describeEvents', () => {
     expect(batch.entries[0]!.text).toContain('Vaelen Kindles');
   });
 
+  it('narrates Tether redirects inside a Strike line and Resonance triggers', () => {
+    const s = started();
+    const [a, b, c] = s.players[0].hand;
+    const foe = s.players[1].hand[0]!;
+    const events: GameEvent[] = [
+      { type: 'UNIT_DEPLOYED', player: 0, unitId: a!.instanceId, cardId: 'unb-gloam-tetherling', shrine: 'crown', slot: 'sanctum' },
+      { type: 'UNIT_DEPLOYED', player: 0, unitId: b!.instanceId, cardId: b!.cardId, shrine: 'crown', slot: 'vanguard' },
+      { type: 'UNIT_DEPLOYED', player: 1, unitId: foe.instanceId, cardId: foe.cardId, shrine: 'crown', slot: 'vanguard' },
+      { type: 'COMBAT_STRIKE', attackerId: foe.instanceId, defenderId: b!.instanceId, attackerDamage: 2, defenderDamage: 1, quickblade: false },
+      { type: 'TETHER_GUARDED', tetherId: a!.instanceId, vanguardId: b!.instanceId, amount: 2 },
+      { type: 'UNIT_DAMAGED', unitId: a!.instanceId, amount: 2, prevented: 0, vitality: 1 },
+      { type: 'RESONANCE_TRIGGERED', player: 0, unitId: c!.instanceId, cardId: 'unb-gloam-tetherling', shrine: 'cinder' },
+    ];
+    const batch = describeEvents(events, s, s, 1, { names: ['You', 'Morwen'] });
+    const texts = batch.entries.map((e) => e.text);
+    expect(texts.some((t) => /^Gloam Tetherling takes the blow for .+ \(Tether, 2\)$/.test(t))).toBe(true);
+    // The redirected damage is part of the Strike line, not a separate "takes N damage" line.
+    expect(texts.some((t) => t.includes('takes 2 damage'))).toBe(false);
+    expect(texts).toContain('Your Gloam Tetherling resonates at Cinder Vault');
+    const tags = batch.callouts.filter((x) => x.kind === 'unit' && x.tone === 'keyword').map((x) => (x.kind === 'unit' ? x.text : ''));
+    expect(tags).toEqual(['TETHER', 'RESONANCE']);
+  });
+
   it('creates unit callouts for damage, aegis and deaths, and banners for the dial', () => {
     const s = started();
     const unitId = s.players[0].hand[0]!.instanceId;

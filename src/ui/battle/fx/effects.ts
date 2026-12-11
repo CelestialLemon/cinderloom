@@ -140,7 +140,7 @@ export function boxGlow(stage: FxStage, b: Box, o: { color: string; radius?: num
   stage.play(el, [{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: o.dur ?? 480, easing: 'ease-out' });
 }
 
-export function floatText(stage: FxStage, at: Pt, text: string, o: { color: string; size?: number; dur?: number; outline?: string; dy?: number }): void {
+export function floatText(stage: FxStage, at: Pt, text: string, o: { color: string; size?: number; dur?: number; outline?: string; dy?: number; rise?: number }): void {
   const el = stage.node({
     transform: `translate(${at.x}px, ${at.y}px)`,
     fontFamily: 'var(--font-display)',
@@ -154,7 +154,8 @@ export function floatText(stage: FxStage, at: Pt, text: string, o: { color: stri
   });
   if (!el) return;
   el.textContent = text;
-  const p = (dy: number, s: number) => `translate(${at.x}px, ${at.y + (o.dy ?? 0)}px) translate(-50%, ${dy}px) scale(${s})`;
+  const k = o.rise ?? 1;
+  const p = (dy: number, s: number) => `translate(${at.x}px, ${at.y + (o.dy ?? 0)}px) translate(-50%, ${dy * k}px) scale(${s})`;
   stage.play(
     el,
     [
@@ -431,55 +432,202 @@ export function plantBanner(stage: FxStage, at: Pt, color: string, glow: string)
   });
 }
 
-/** Light beams linking the three Shrines + a burst at each. */
-export function triadBeams(stage: FxStage, pts: Pt[], color = '#fde68a'): void {
-  if (!stage.root || pts.length < 2) return;
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('width', String(window.innerWidth));
-  svg.setAttribute('height', String(window.innerHeight));
-  svg.style.position = 'absolute';
-  svg.style.left = '0';
-  svg.style.top = '0';
-  svg.style.overflow = 'visible';
-  svg.style.zIndex = '3';
-  const first = pts[0]!;
-  const last = pts[pts.length - 1]!;
-  const midX = (first.x + last.x) / 2;
-  const topY = Math.min(...pts.map((p) => p.y)) - 46;
-  const d = `M ${pts.map((p) => `${p.x} ${p.y}`).join(' L ')} Q ${midX} ${topY - 40} ${first.x} ${first.y}`;
-  const mk = (stroke: string, width: number, opacity: number) => {
-    const p = document.createElementNS(NS, 'path');
-    p.setAttribute('d', d);
-    p.setAttribute('fill', 'none');
-    p.setAttribute('stroke', stroke);
-    p.setAttribute('stroke-width', String(width));
-    p.setAttribute('stroke-linecap', 'round');
-    p.setAttribute('stroke-linejoin', 'round');
-    p.setAttribute('opacity', String(opacity));
-    svg.appendChild(p);
-    return p;
+/**
+ * A straight beam of light from `a` to `b` that draws itself (scaleX), holds and
+ * fades. Pure transform / opacity: the gradient lives on a static div.
+ */
+export function beam(
+  stage: FxStage,
+  a: Pt,
+  b: Pt,
+  o: { color: string; core?: string; width?: number; draw?: number; hold?: number; fade?: number; glow?: number; delay?: number; pattern?: 'solid' | 'chain' },
+): void {
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (len < 2) return;
+  const ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+  const w = o.width ?? 8;
+  const core = o.core ?? '#ffffff';
+  const draw = o.draw ?? 260;
+  const hold = o.hold ?? 500;
+  const fade = o.fade ?? 380;
+  const total = draw + hold + fade;
+  const mk = (h: number, background: string, shadow: string, opacity: number) => {
+    const el = stage.node({
+      width: `${len}px`,
+      height: `${h}px`,
+      borderRadius: `${h}px`,
+      background,
+      boxShadow: shadow,
+      transformOrigin: '0 50%',
+      transform: `translate(${a.x}px, ${a.y - h / 2}px) rotate(${ang}deg) scaleX(0)`,
+      opacity: '0',
+      zIndex: '3',
+    });
+    const tf = (sx: number) => `translate(${a.x}px, ${a.y - h / 2}px) rotate(${ang}deg) scaleX(${sx})`;
+    stage.play(
+      el,
+      [
+        { transform: tf(0), opacity: opacity },
+        { transform: tf(1), opacity: opacity, offset: draw / total },
+        { transform: tf(1), opacity: opacity, offset: (draw + hold) / total },
+        { transform: tf(1), opacity: 0 },
+      ],
+      { duration: total, delay: o.delay ?? 0, easing: 'linear' },
+    );
   };
-  const glow = mk(color, 12, 0.32);
-  const core = mk('#fffbeb', 2.6, 1);
-  stage.adopt(svg);
-  let len = 1600;
-  try {
-    len = core.getTotalLength();
-  } catch {
-    /* jsdom etc. */
+  const glow = o.glow ?? w * 3;
+  // Wide soft halo, then the bright beam itself.
+  mk(glow, `linear-gradient(to bottom, transparent, ${o.color}66 50%, transparent)`, 'none', 0.85);
+  const body =
+    o.pattern === 'chain'
+      ? `repeating-linear-gradient(90deg, ${core} 0 7px, ${o.color} 7px 9px, transparent 9px 12px)`
+      : `linear-gradient(to bottom, ${o.color}00, ${o.color} 28%, ${core} 50%, ${o.color} 72%, ${o.color}00)`;
+  mk(w, body, `0 0 ${Math.round(w * 1.6)}px ${o.color}`, 1);
+}
+
+/**
+ * Triad Convergence: beams in the scorer's colour race from each Shrine crest
+ * to the heart of the board, link the crests to each other, then erupt in a
+ * radial bloom crowned by a turning ring of the three Shrine sigils.
+ */
+export function triadConvergence(
+  stage: FxStage,
+  o: { crests: Pt[]; sigils: Array<Element | null>; board: Box | null; color: string; core: string; glow: string; subtitle?: string },
+): void {
+  if (!stage.root || o.crests.length < 2) return;
+  const pts = o.crests;
+  const board = o.board;
+  const heart = board ? { x: board.x + board.w / 2, y: board.y + board.h * 0.5 } : centerOf({ x: pts[0]!.x, y: pts[0]!.y, w: pts[pts.length - 1]!.x - pts[0]!.x, h: 200 });
+  // 1. Crests flare and link to one another along the Shrine headers.
+  for (const p of pts) {
+    flash(stage, p, { size: 70, color: o.color, dur: 320 });
+    ring(stage, p, { w: 54, h: 54, color: o.color, dur: 480, from: 0.3, to: 1.5, width: 3 });
   }
-  for (const p of [glow, core]) {
-    p.setAttribute('stroke-dasharray', String(len));
-    stage.animate(p, [{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: 460, easing: 'ease-in-out', fill: 'forwards' });
-  }
-  stage.play(svg, [{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], { duration: 1150 });
-  stage.at(300, () => {
-    for (const p of pts) {
-      burst(stage, p, { count: 9, colors: [color, '#fff7d6', '#fbbf24'], size: [3, 6], dist: [24, 58], dur: [420, 680] });
-      ring(stage, p, { w: 70, h: 70, color, dur: 520, from: 0.2, to: 1.4 });
-    }
+  for (let i = 0; i < pts.length - 1; i++) beam(stage, pts[i]!, pts[i + 1]!, { color: o.color, core: o.core, width: 7, draw: 220, hold: 820, fade: 420 });
+  // 2. Each crest fires a thick beam into the heart of the board.
+  pts.forEach((p, i) => beam(stage, p, heart, { color: o.color, core: o.core, width: 11, glow: 34, draw: 300, hold: 640, fade: 460, delay: 120 + i * 40 }));
+  // 3. Radial bloom where they meet.
+  const R = board ? Math.min(board.w, board.h) * 0.95 : 420;
+  stage.at(440, () => {
+    const bloom = stage.node({
+      width: `${R}px`,
+      height: `${R}px`,
+      borderRadius: '50%',
+      background: `radial-gradient(circle, ${o.core} 0%, ${o.color}dd 16%, ${o.glow.replace(/[\d.]+\)$/, '0.45)')} 38%, transparent 68%)`,
+      mixBlendMode: 'screen',
+      zIndex: '2',
+      opacity: '0',
+    });
+    const tx = `translate(${heart.x - R / 2}px, ${heart.y - R / 2}px)`;
+    stage.play(
+      bloom,
+      [
+        { transform: `${tx} scale(0.15)`, opacity: 0 },
+        { transform: `${tx} scale(0.7)`, opacity: 0.95, offset: 0.25 },
+        { transform: `${tx} scale(1.2)`, opacity: 0 },
+      ],
+      { duration: 1000, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+    );
+    burst(stage, heart, { count: 22, colors: [o.color, o.core, '#ffffff'], size: [3, 7], dist: [50, 150], dur: [520, 900] });
+    ring(stage, heart, { w: R * 0.55, h: R * 0.55, color: o.color, dur: 760, from: 0.2, to: 1.35, width: 4 });
   });
+  // 4. A ring of the three Shrine sigils turns into place around the title.
+  const sig = 54;
+  const rx = 172;
+  const ry = 88;
+  stage.at(520, () => {
+    const bw = rx * 2 + sig;
+    const bh = ry * 2 + sig;
+    const wrap = stage.node({ width: `${bw}px`, height: `${bh}px`, zIndex: '4', opacity: '0' });
+    if (!wrap) return;
+    const halo = document.createElement('div');
+    Object.assign(halo.style, { position: 'absolute', left: `${sig / 2}px`, top: `${sig / 2}px`, width: `${rx * 2}px`, height: `${ry * 2}px`, borderRadius: '50%', border: `2px solid ${o.color}`, boxShadow: `0 0 18px ${o.color}, inset 0 0 18px ${o.color}`, opacity: '0.8' });
+    wrap.appendChild(halo);
+    o.sigils.forEach((src, i) => {
+      const angle = -Math.PI / 2 + (i * Math.PI * 2) / Math.max(1, o.sigils.length);
+      const cell = document.createElement('div');
+      Object.assign(cell.style, {
+        position: 'absolute',
+        left: `${rx + Math.cos(angle) * rx}px`,
+        top: `${ry + Math.sin(angle) * ry}px`,
+        width: `${sig}px`,
+        height: `${sig}px`,
+        borderRadius: '50%',
+        background: `radial-gradient(circle, rgba(10,8,14,0.94) 56%, ${o.color}66 72%, transparent 75%)`,
+        boxShadow: `0 0 18px ${o.color}`,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      });
+      if (src) {
+        const clone = src.cloneNode(true) as SVGElement | HTMLElement;
+        clone.removeAttribute('class');
+        clone.setAttribute('aria-hidden', 'true');
+        Object.assign((clone as HTMLElement).style, { width: '38px', height: '38px' });
+        cell.appendChild(clone);
+      }
+      wrap.appendChild(cell);
+    });
+    const tx = `translate(${heart.x - bw / 2}px, ${heart.y - bh / 2}px)`;
+    // Scale + fade only (an ellipse would visibly wobble if rotated).
+    stage.play(
+      wrap,
+      [
+        { transform: `${tx} scale(0.4)`, opacity: 0 },
+        { transform: `${tx} scale(1.04)`, opacity: 1, offset: 0.26 },
+        { transform: `${tx} scale(1)`, opacity: 1, offset: 0.8 },
+        { transform: `${tx} scale(1.1)`, opacity: 0 },
+      ],
+      { duration: 1500, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+    );
+    // Title in the middle of the ring (replaces the UI banner in Full mode).
+    const title = stage.node({ zIndex: '5', opacity: '0', textAlign: 'center', whiteSpace: 'nowrap' });
+    if (!title) return;
+    title.innerHTML = `<div style="font-family:var(--font-display);font-weight:800;font-size:24px;letter-spacing:0.14em;text-transform:uppercase;color:${o.core};text-shadow:0 0 14px ${o.color},0 0 30px ${o.color},0 2px 0 #1a0f02">Triad Convergence</div>${
+      o.subtitle ? `<div style="margin-top:2px;font-size:12px;font-weight:600;color:${o.core};text-shadow:0 1px 2px #000,0 0 8px #000">${o.subtitle.replace(/[<>&]/g, '')}</div>` : ''
+    }`;
+    const tt = (sc: number) => `translate(${heart.x}px, ${heart.y}px) translate(-50%, -50%) scale(${sc})`;
+    stage.play(
+      title,
+      [
+        { transform: tt(0.7), opacity: 0 },
+        { transform: tt(1.06), opacity: 1, offset: 0.2 },
+        { transform: tt(1), opacity: 1, offset: 0.82 },
+        { transform: tt(1.04), opacity: 0 },
+      ],
+      { duration: 1500, easing: 'ease-out' },
+    );
+  });
+}
+
+/** Tether: a glowing chain snaps taut from the Sanctum guardian to the Vanguard it shields. */
+export function tetherChain(stage: FxStage, from: Box, to: Box, color = '#7dd3fc'): void {
+  const a = centerOf(from);
+  const b = centerOf(to);
+  beam(stage, a, b, { color, core: '#f0f9ff', width: 6, glow: 22, draw: 140, hold: 420, fade: 260, pattern: 'chain' });
+  ring(stage, a, { w: from.w * 0.7, h: from.w * 0.7, color, dur: 420, from: 0.3, to: 1.1, width: 2 });
+  stage.at(130, () => {
+    ring(stage, b, { w: to.w * 0.75, h: to.w * 0.75, color, dur: 380, from: 0.5, to: 1.15, width: 3 });
+    flash(stage, b, { size: Math.min(90, to.w * 0.6), color: 'rgba(125,211,252,0.85)', dur: 240 });
+  });
+}
+
+/** Resonance: the Shrine rings and the unit answers with concentric pulses. */
+export function resonancePulse(stage: FxStage, head: Box | null, unit: Box | null, color = '#c4b5fd'): void {
+  if (head) {
+    boxGlow(stage, head, { color, radius: 8, dur: 620, strength: 20, fill: true });
+    ring(stage, centerOf(head), { w: head.w * 0.7, h: head.h * 1.4, color, dur: 560, from: 0.4, to: 1.25, width: 2 });
+  }
+  if (unit) {
+    const c = centerOf(unit);
+    if (head) motes(stage, centerOf(head), c, { count: 4, color, core: '#faf5ff', dur: 380, stagger: 35, size: 6, spreadFrom: head.w * 0.2, lift: 10 });
+    stage.at(300, () => {
+      boxGlow(stage, unit, { color, dur: 560, strength: 20 });
+      ring(stage, c, { w: unit.w * 0.6, h: unit.w * 0.6, color, dur: 520, from: 0.3, to: 1.3, width: 3 });
+      burst(stage, c, { count: 8, colors: [color, '#faf5ff'], size: [2.5, 4.5], dist: [16, 40], dur: [380, 600] });
+    });
+    stage.at(460, () => ring(stage, c, { w: unit.w * 0.6, h: unit.w * 0.6, color, dur: 520, from: 0.3, to: 1.5, width: 2 }));
+  }
 }
 
 /** Phase-coloured band of light sweeping across a box (Sundial advance). */

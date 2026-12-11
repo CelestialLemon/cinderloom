@@ -2,6 +2,24 @@
 // player is looking at right now, pick at most one contextual tip. Tips are
 // learned (never shown again) once dismissed or once the player has clearly
 // done the thing the tip explains. Framework-free so it can be unit tested.
+import { OPENING_HAND, openingHandBonus, type MatchModifiers, type PlayerIndex } from '../../engine';
+
+/** The engine always lets seat 0 act first; that seat skips its turn-1 draw. */
+const FIRST_SEAT: PlayerIndex = 0;
+
+/**
+ * Cards a seat holds when its first turn begins: the opening hand (plus any
+ * Trial/Ascendant bonus) and, for the seat going second, its first draw.
+ */
+export function firstTurnHandSize(seat: PlayerIndex, modifiers?: MatchModifiers): number {
+  return OPENING_HAND[seat] + openingHandBonus(modifiers, seat) + (seat === FIRST_SEAT ? 0 : 1);
+}
+
+/** Mulligan-overlay tip line describing how a seat's first turn starts. */
+export function openingHandTipLead(seat: PlayerIndex, modifiers?: MatchModifiers): string {
+  const n = firstTurnHandSize(seat, modifiers);
+  return seat === FIRST_SEAT ? `You go first: you start Turn 1 with ${n} cards (no draw) and 1 Loom.` : `You go second: you draw on your first turn, so you start it with ${n} cards and 1 Loom.`;
+}
 
 export type CoachTipId = 'goal' | 'kindle' | 'deploy' | 'attune' | 'ready' | 'aiTurn' | 'score';
 
