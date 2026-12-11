@@ -20,7 +20,7 @@ function VolumeRow({ label, muted, volume, onMute, onVolume, testId }: { label: 
       >
         {muted ? <SoundMutedIcon className="h-4 w-4" /> : <SoundOnIcon className="h-4 w-4" />}
       </button>
-      <span className="w-[62px] shrink-0 font-display text-[11px] font-bold tracking-wider text-[#e9dfca] uppercase">{label}</span>
+      <span className="w-[62px] shrink-0 font-display text-[11px] font-bold tracking-wider text-[#3B2A1E] uppercase">{label}</span>
       <input
         type="range"
         min={0}
@@ -29,10 +29,10 @@ function VolumeRow({ label, muted, volume, onMute, onVolume, testId }: { label: 
         value={Math.round(volume * 100)}
         onChange={(e) => onVolume(Number(e.target.value) / 100)}
         aria-label={`${label} volume`}
-        className="h-1.5 min-w-0 flex-1 cursor-pointer accent-amber-400"
+        className="h-1.5 min-w-0 flex-1 cursor-pointer accent-[#A97B3A]"
         data-testid={`${testId}-volume`}
       />
-      <span className="w-8 shrink-0 text-right text-[10px] text-[#a89d86] tabular-nums">{muted ? 'off' : `${Math.round(volume * 100)}%`}</span>
+      <span className="w-8 shrink-0 text-right text-[10px] text-[#735844] tabular-nums">{muted ? 'off' : `${Math.round(volume * 100)}%`}</span>
     </div>
   );
 }
@@ -96,7 +96,7 @@ export function BattleSettingsButton(): ReactElement {
           data-testid="battle-settings-panel"
         >
           <div className="flex flex-col gap-1">
-            <span className="font-display text-[10px] font-bold tracking-[0.2em] text-amber-200/80 uppercase">Animations</span>
+            <span className="font-display text-[10px] font-bold tracking-[0.2em] text-[#7E5A26] uppercase">Animations</span>
             <div className="flex gap-1" role="group" aria-label="Animations">
               <Seg active={anim === 'full'} onClick={() => setAnimMode('full')} title="Full battle effects: card flights, lunges, motes, ambient embers">
                 Full
@@ -105,7 +105,7 @@ export function BattleSettingsButton(): ReactElement {
                 Reduced
               </Seg>
             </div>
-            <span className="text-[10px] text-[#8a7f6c]">{hasAnimPref() ? 'Your choice is remembered.' : 'Following your system motion setting.'}</span>
+            <span className="text-[10px] text-[#8A7F6C]">{hasAnimPref() ? 'Your choice is remembered.' : 'Following your system motion setting.'}</span>
           </div>
           <div className="divider-brass" />
           <VolumeRow

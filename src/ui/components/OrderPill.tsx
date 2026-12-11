@@ -16,7 +16,7 @@ const SIZES = {
   md: { pad: 'gap-2 px-2.5 py-1 text-xs', icon: 'h-4.5 w-4.5' },
 } as const;
 
-/** Compact Order badge: emblem + name, tinted with the Order's palette. */
+/** Compact Order badge: sunlit marble stone pill with a crisp Order emblem and dark umber Cinzel text. */
 export function OrderPill({ order, size = 'sm', iconOnly = false, className = '' }: OrderPillProps): ReactElement {
   const meta = ORDER_META[order];
   const s = SIZES[size];
@@ -24,9 +24,10 @@ export function OrderPill({ order, size = 'sm', iconOnly = false, className = ''
     <span
       className={`inline-flex shrink-0 items-center rounded-full border font-display font-semibold tracking-wide whitespace-nowrap ${s.pad} ${iconOnly ? 'px-1!' : ''} ${className}`}
       style={{
-        borderColor: `${meta.accent}55`,
-        background: `linear-gradient(180deg, ${meta.primary}40, ${meta.primary}1a)`,
-        color: meta.accent,
+        borderColor: `${meta.primary}66`,
+        background: 'linear-gradient(180deg, #FBF8F1 0%, #F6F0E4 100%)',
+        color: '#3B2A1E',
+        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.7), 0 1px 3px -1px rgba(90,60,30,0.25)',
       }}
       title={`${meta.name} — ${meta.tagline}`}
     >

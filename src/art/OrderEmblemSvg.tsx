@@ -76,7 +76,7 @@ export function OrderEmblemSvg({ order, className, title, mono = false }: OrderE
   const meta = ORDER_META[order];
   const ink: Ink = mono
     ? { frame: 'currentColor', main: 'currentColor', accent: 'currentColor', bg: 'none' }
-    : { frame: meta.accent, main: meta.primary, accent: meta.accent, bg: '#0b0a12' };
+    : { frame: '#3B2A1E', main: meta.primary, accent: meta.accent, bg: '#FBF8F1' };
   return (
     <svg viewBox="0 0 64 64" className={className} role="img" aria-label={title ?? meta.name} xmlns="http://www.w3.org/2000/svg">
       <Sigil order={order} ink={ink} />

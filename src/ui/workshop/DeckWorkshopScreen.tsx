@@ -1,5 +1,7 @@
 // Cinderloom — Deck Workshop: browse the full catalog, tune starter lists and
 // craft, import, export and save custom decks.
+// Sunstone Agora: a sunlit stone folio — carved marble filter pills, a warm
+// cream search slab, and a Deck Ledger with terracotta/bronze cost columns.
 import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import {
   CARDS,
@@ -109,7 +111,7 @@ function FilterRow<T extends string | number>({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <span className="w-12 shrink-0 text-[10px] font-semibold tracking-widest text-[#8a7f6c] uppercase">{label}</span>
+      <span className="w-12 shrink-0 text-[10px] font-semibold tracking-widest text-[#8A7F6C] uppercase">{label}</span>
       {options.map((o) => (
         <button
           key={String(o.value)}
@@ -133,12 +135,12 @@ function MiniCurve({ cards }: { cards: readonly CardDef[] }) {
     <div className="flex h-16 items-end gap-1">
       {buckets.map((n, i) => (
         <div key={i} className="flex flex-1 flex-col items-center gap-0.5">
-          <span className="text-[9px] text-[#cfc3aa]">{n || ''}</span>
+          <span className="text-[9px] text-[#735844]">{n || ''}</span>
           <div
             className="w-full rounded-t-sm transition-all duration-300"
-            style={{ height: Math.max(2, (n / max) * 40), background: n ? 'linear-gradient(180deg,#67e8f9,#0e7490)' : 'rgba(255,255,255,0.06)' }}
+            style={{ height: Math.max(2, (n / max) * 40), background: n ? 'linear-gradient(180deg,#D66A43,#C0532E)' : 'rgba(205,189,158,0.4)' }}
           />
-          <span className="font-display text-[9px] text-[#8a7f6c]">{i === 5 ? '6+' : i + 1}</span>
+          <span className="font-display text-[9px] text-[#8A7F6C]">{i === 5 ? '6+' : i + 1}</span>
         </div>
       ))}
     </div>
@@ -158,22 +160,22 @@ function CodeModal({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   return (
-    <div className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-black/75 p-4 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true">
-      <div className="panel-brass flex w-full max-w-lg animate-pop-in flex-col gap-4 rounded-2xl p-5" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-[#3B2A1E]/35 p-4 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="agora-panel flex w-full max-w-lg animate-pop-in flex-col gap-4 rounded-2xl p-5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="font-display text-lg font-bold text-gilded">Deck Code</h2>
-          <button type="button" onClick={onClose} className="btn-brass rounded-full px-3 py-1 text-sm" aria-label="Close">
+          <button type="button" onClick={onClose} className="agora-btn-marble rounded-full px-3 py-1 text-sm" aria-label="Close">
             ✕
           </button>
         </div>
         <div className="flex flex-col gap-2">
-          <span className="text-[11px] font-semibold tracking-widest text-[#8a7f6c] uppercase">Export</span>
+          <span className="text-[11px] font-semibold tracking-widest text-[#8A7F6C] uppercase">Export</span>
           {code ? (
             <div className="flex gap-2">
-              <input readOnly value={code} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-lg border border-[rgba(201,162,75,0.3)] bg-black/40 px-3 py-2 font-mono text-[12px] text-amber-100" />
+              <input readOnly value={code} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-lg border border-[#D4C6AC] bg-[#FAF6EC] px-3 py-2 font-mono text-[12px] text-[#3B2A1E]" />
               <button
                 type="button"
-                className="btn-brass shrink-0 rounded-lg px-3 text-[12px] font-semibold"
+                className="agora-btn-bronze shrink-0 rounded-lg px-3 text-[12px] font-semibold"
                 onClick={() => {
                   try {
                     void navigator.clipboard?.writeText(code).then(() => setCopied(true));
@@ -186,12 +188,12 @@ function CodeModal({
               </button>
             </div>
           ) : (
-            <p className="text-[12.5px] text-[#8a7f6c]">Add some cards to generate a code.</p>
+            <p className="text-[12.5px] text-[#8A7F6C]">Add some cards to generate a code.</p>
           )}
         </div>
         <div className="divider-brass" />
         <div className="flex flex-col gap-2">
-          <span className="text-[11px] font-semibold tracking-widest text-[#8a7f6c] uppercase">Import</span>
+          <span className="text-[11px] font-semibold tracking-widest text-[#8A7F6C] uppercase">Import</span>
           <textarea
             value={input}
             onChange={(e) => {
@@ -200,12 +202,12 @@ function CodeModal({
             }}
             rows={3}
             placeholder="Paste a CL1-… code"
-            className="rounded-lg border border-[rgba(201,162,75,0.3)] bg-black/40 px-3 py-2 font-mono text-[12px] text-[#f3ead8] outline-none focus:border-amber-300/70"
+            className="rounded-lg border border-[#D4C6AC] bg-[#FAF6EC] px-3 py-2 font-mono text-[12px] text-[#3B2A1E] outline-none focus:border-[#B88A44]"
           />
-          {error && <p className="text-[12px] text-rose-300">{error}</p>}
+          {error && <p className="text-[12px] text-[#9A2B1E]">{error}</p>}
           <button
             type="button"
-            className="btn-ember self-end rounded-lg px-5 py-2 font-display text-[13px] font-bold"
+            className="agora-btn-terracotta self-end rounded-lg px-5 py-2 text-[13px] font-bold"
             disabled={!input.trim()}
             onClick={() => {
               const r = decodeDeckCode(input);
@@ -353,14 +355,14 @@ export function DeckWorkshopScreen({
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-[1600px] flex-col gap-3 px-4 py-4 sm:px-6 lg:h-screen lg:min-h-0 lg:overflow-hidden">
       {/* Top bar */}
-      <header className="panel-brass flex shrink-0 flex-wrap items-center gap-3 rounded-2xl px-4 py-2.5">
+      <header className="agora-panel flex shrink-0 flex-wrap items-center gap-3 rounded-2xl px-4 py-2.5">
         <button
           type="button"
           onClick={() => {
             soundEngine.play('uiClick');
             onBack();
           }}
-          className="btn-brass rounded-full px-3 py-1.5 text-[13px] font-semibold"
+          className="agora-btn-marble rounded-full px-3 py-1.5 text-[13px]"
         >
           ‹ Hub
         </button>
@@ -368,7 +370,7 @@ export function DeckWorkshopScreen({
         <select
           value={currentSelectValue}
           onChange={(e) => switchTo(e.target.value)}
-          className="max-w-[220px] rounded-lg border border-[rgba(201,162,75,0.35)] bg-[#141219] px-2.5 py-1.5 text-[13px] text-[#f3ead8] outline-none focus:border-amber-300/70"
+          className="max-w-[220px] rounded-lg border border-[#D4C6AC] bg-[#FAF6EC] px-2.5 py-1.5 text-[13px] text-[#3B2A1E] outline-none focus:border-[#B88A44]"
           aria-label="Switch deck"
         >
           <option value="" disabled>
@@ -400,19 +402,19 @@ export function DeckWorkshopScreen({
           }}
           maxLength={40}
           aria-label="Deck name"
-          className="min-w-[140px] flex-1 rounded-lg border border-[rgba(201,162,75,0.3)] bg-black/40 px-3 py-1.5 font-sans text-[14px] font-semibold text-[#fbf3e0] normal-case outline-none placeholder:text-[#6f6656] focus:border-amber-300/70"
+          className="min-w-[140px] flex-1 rounded-lg border border-[#D4C6AC] bg-[#FAF6EC] px-3 py-1.5 font-sans text-[14px] font-semibold text-[#3B2A1E] normal-case outline-none placeholder:text-[#8A7F6C] focus:border-[#B88A44]"
           placeholder="Deck name"
         />
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setCodeOpen(true)} className="btn-brass rounded-lg px-3 py-1.5 text-[12.5px] font-semibold">
+          <button type="button" onClick={() => setCodeOpen(true)} className="agora-btn-marble rounded-lg px-3 py-1.5 text-[12.5px] font-semibold">
             ⇅ Import / Export
           </button>
           {deck.id && (
-            <button type="button" onClick={del} className="btn-brass rounded-lg px-3 py-1.5 text-[12.5px] font-semibold text-rose-200">
+            <button type="button" onClick={del} className="agora-btn-marble rounded-lg px-3 py-1.5 text-[12.5px] font-semibold text-[#9A2B1E]">
               Delete
             </button>
           )}
-          <button type="button" onClick={save} className="btn-brass inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold">
+          <button type="button" onClick={save} className="agora-btn-bronze inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold">
             <SaveIcon className="h-4 w-4" />
             Save Deck{dirty ? ' •' : ''}
           </button>
@@ -424,7 +426,7 @@ export function DeckWorkshopScreen({
               onPlayDeck([...deck.cards], deck.name.trim() || 'Untitled Deck');
             }}
             disabled={!validation.valid}
-            className="btn-ember inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 font-display text-[13px] font-bold tracking-wider"
+            className="agora-btn-terracotta inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-[13px] font-bold tracking-wider"
             title={validation.valid ? 'Battle with this deck' : validation.errors[0]}
           >
             <SwordIcon className="h-4 w-4" />
@@ -436,7 +438,7 @@ export function DeckWorkshopScreen({
               soundEngine.play('uiClick');
               onOpenRules();
             }}
-            className="btn-brass rounded-full px-3 py-1.5 text-[12.5px] font-semibold"
+            className="agora-btn-marble rounded-full px-3 py-1.5 text-[12.5px] font-semibold"
             aria-label="Field Guide"
             title="Field Guide"
           >
@@ -448,16 +450,16 @@ export function DeckWorkshopScreen({
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[minmax(0,1fr)]">
         {/* Library */}
         <section className="flex min-h-0 min-w-0 flex-col gap-3">
-          <div className="panel-brass flex shrink-0 flex-col gap-2 rounded-2xl p-3">
+          <div className="agora-panel flex shrink-0 flex-col gap-2 rounded-2xl p-3">
             <div className="flex flex-wrap items-center gap-2">
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search names, abilities, keywords…"
                 aria-label="Search cards"
-                className="min-w-[200px] flex-1 rounded-lg border border-[rgba(201,162,75,0.3)] bg-black/40 px-3 py-1.5 text-[13px] text-[#f3ead8] outline-none placeholder:text-[#6f6656] focus:border-amber-300/70"
+                className="min-w-[200px] flex-1 rounded-lg border border-[#D4C6AC] bg-[#FAF6EC] px-3 py-1.5 text-[13px] text-[#3B2A1E] outline-none placeholder:text-[#8A7F6C] focus:border-[#B88A44]"
               />
-              <span className="text-[12px] text-[#8a7f6c]">
+              <span className="text-[12px] text-[#8A7F6C]">
                 {library.length} / {CARDS.length} cards
               </span>
             </div>
@@ -544,12 +546,12 @@ export function DeckWorkshopScreen({
           </div>
 
           {notice && (
-            <div className="shrink-0 animate-pop-in rounded-lg border border-rose-400/40 bg-rose-500/10 px-3 py-1.5 text-[12.5px] text-rose-100">{notice}</div>
+            <div className="shrink-0 animate-pop-in rounded-lg border border-[#9A2B1E]/40 bg-[#9A2B1E]/10 px-3 py-1.5 text-[12.5px] text-[#9A2B1E]">{notice}</div>
           )}
 
           <div className="flex min-h-0 flex-1 flex-col gap-3 lg:overflow-y-auto lg:px-1 lg:pt-1 lg:pb-3">
           <div className="grid grid-cols-[repeat(auto-fill,minmax(184px,1fr))] justify-items-center gap-3">
-            {library.length === 0 && <p className="col-span-full py-10 font-lore text-[16px] text-[#8a7f6c] italic">No cards match these filters.</p>}
+            {library.length === 0 && <p className="col-span-full py-10 font-lore text-[16px] text-[#8A7F6C] italic">No cards match these filters.</p>}
             {library.map((c) => {
               const n = counts.get(c.id) ?? 0;
               const cap = copyCap(c);
@@ -575,7 +577,7 @@ export function DeckWorkshopScreen({
                       type="button"
                       onClick={() => remove(c)}
                       disabled={n === 0}
-                      className="btn-brass pointer-events-auto h-7 w-7 rounded-full bg-[#141219] text-[15px] leading-none font-bold"
+                      className="agora-btn-marble pointer-events-auto h-7 w-7 rounded-full text-[15px] leading-none font-bold"
                       aria-label={`Remove ${c.name}`}
                     >
                       −
@@ -583,7 +585,7 @@ export function DeckWorkshopScreen({
                     <button
                       type="button"
                       onClick={() => setPinned((p) => (p?.id === c.id ? null : c))}
-                      className="btn-brass pointer-events-auto h-7 rounded-full bg-[#141219] px-2 text-[11px] font-semibold"
+                      className="agora-btn-marble pointer-events-auto h-7 rounded-full px-2 text-[11px] font-semibold"
                       aria-label={`Pin ${c.name} in inspector`}
                     >
                       {pinned?.id === c.id ? 'Unpin' : 'Pin'}
@@ -593,7 +595,7 @@ export function DeckWorkshopScreen({
                       onClick={() => add(c)}
                       disabled={!!blocker}
                       title={blocker ?? undefined}
-                      className="btn-brass pointer-events-auto h-7 w-7 rounded-full bg-[#141219] text-[15px] leading-none font-bold"
+                      className="agora-btn-marble pointer-events-auto h-7 w-7 rounded-full text-[15px] leading-none font-bold"
                       aria-label={`Add ${c.name}`}
                     >
                       +
@@ -603,7 +605,7 @@ export function DeckWorkshopScreen({
               );
             })}
           </div>
-          <p className="text-center text-[11.5px] text-[#6f6656]">Left-click to add · right-click to remove · hover for the inspector · Pin to keep it open.</p>
+          <p className="text-center text-[11.5px] text-[#8A7F6C]">Left-click to add · right-click to remove · hover for the inspector · Pin to keep it open.</p>
           </div>
         </section>
 
@@ -616,7 +618,7 @@ export function DeckWorkshopScreen({
                 <button
                   type="button"
                   onClick={() => setPinned(null)}
-                  className="btn-brass absolute top-2 right-2 z-10 rounded-full px-2 py-0.5 text-[11px]"
+                  className="agora-btn-marble absolute top-2 right-2 z-10 rounded-full px-2 py-0.5 text-[11px]"
                   aria-label="Unpin inspector"
                 >
                   <span className="inline-flex items-center gap-1">
@@ -627,46 +629,46 @@ export function DeckWorkshopScreen({
             </div>
           )}
 
-          <div className="panel-brass flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
+          <div className="agora-panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
             <div className="flex shrink-0 flex-col gap-3 px-4 pt-4 pb-3">
             <div className="flex items-baseline justify-between">
-              <h2 className="truncate font-display text-[14px] font-bold text-[#fbf3e0]" title={deck.name}>
+              <h2 className="truncate font-display text-[14px] font-bold text-[#3B2A1E]" title={deck.name}>
                 {deck.name || 'Untitled Deck'}
               </h2>
-              <span className={`font-display text-xl font-bold ${deck.cards.length === DECK_SIZE ? 'text-emerald-300' : 'text-[#fbf3e0]'}`}>
+              <span className={`font-display text-xl font-bold ${deck.cards.length === DECK_SIZE ? 'text-[#4F5D28]' : 'text-[#3B2A1E]'}`}>
                 {deck.cards.length}
-                <span className="text-[13px] text-[#8a7f6c]"> / {DECK_SIZE}</span>
+                <span className="text-[13px] text-[#8A7F6C]"> / {DECK_SIZE}</span>
               </span>
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-black/50">
+            <div className="h-1.5 overflow-hidden rounded-full" style={{ background: 'rgba(205,189,158,0.5)', boxShadow: 'inset 0 1px 2px rgba(59,42,30,0.2)' }}>
               <div
                 className="h-full rounded-full transition-all duration-300"
                 style={{
                   width: `${Math.min(100, (deck.cards.length / DECK_SIZE) * 100)}%`,
-                  background: deck.cards.length === DECK_SIZE ? 'linear-gradient(90deg,#34d399,#059669)' : 'linear-gradient(90deg,#c9a24b,#fb923c)',
+                  background: deck.cards.length === DECK_SIZE ? 'linear-gradient(90deg,#8BA052,#6B7A3A)' : 'linear-gradient(90deg,#C2913A,#C0532E)',
                 }}
               />
             </div>
             <div className="flex flex-wrap gap-1">
               {deckOrders.length === 0 ? (
-                <span className="text-[11.5px] text-[#8a7f6c]">Up to {MAX_DECK_ORDERS} Orders + Unbound</span>
+                <span className="text-[11.5px] text-[#8A7F6C]">Up to {MAX_DECK_ORDERS} Orders + Unbound</span>
               ) : (
                 deckOrders.map((o) => <OrderPill key={o} order={o} size="xs" />)
               )}
             </div>
             <div className="grid grid-cols-[1fr_auto] gap-3">
               <MiniCurve cards={deckDefs} />
-              <div className="flex flex-col justify-center gap-1 text-[11.5px] text-[#cfc3aa]">
+              <div className="flex flex-col justify-center gap-1 text-[11.5px] text-[#735844]">
                 <span>
-                  Units <b className="text-[#f3ead8]">{units}</b>
+                  Units <b className="text-[#3B2A1E]">{units}</b>
                 </span>
                 <span>
-                  Spells <b className="text-[#f3ead8]">{deckDefs.length - units}</b>
+                  Spells <b className="text-[#3B2A1E]">{deckDefs.length - units}</b>
                 </span>
                 {PHASES.map((p, i) => (
                   <span key={p} className="flex items-center gap-1">
-                    <DialPhaseIconSvg phase={p} className="h-3 w-3 text-amber-200" />
-                    {PHASE_LABEL[p]} <b className="text-[#f3ead8]">{phaseCounts[i]}</b>
+                    <DialPhaseIconSvg phase={p} className="h-3 w-3 text-[#C2913A]" />
+                    {PHASE_LABEL[p]} <b className="text-[#3B2A1E]">{phaseCounts[i]}</b>
                   </span>
                 ))}
               </div>
@@ -674,7 +676,7 @@ export function DeckWorkshopScreen({
 
             <div
               className={`rounded-lg border px-3 py-2 text-[12px] ${
-                validation.valid ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-100' : 'border-amber-400/30 bg-amber-500/5 text-amber-100/90'
+                validation.valid ? 'border-[#6B7A3A]/50 bg-[#EAF0D8] text-[#4A5624]' : 'border-[#C2913A]/40 bg-[#F7E09E]/25 text-[#7E5A26]'
               }`}
             >
               {validation.valid ? (
@@ -691,7 +693,7 @@ export function DeckWorkshopScreen({
             </div>
 
             <div className="flex min-h-[96px] flex-1 flex-col gap-1 overflow-y-auto px-4 pb-2" data-testid="workshop-deck-list">
-              {rows.length === 0 && <p className="py-4 text-center font-lore text-[14px] text-[#8a7f6c] italic">Click cards in the library to add them.</p>}
+              {rows.length === 0 && <p className="py-4 text-center font-lore text-[14px] text-[#8A7F6C] italic">Click cards in the library to add them.</p>}
               {rows.map(([c, n]) => (
                 <div key={c.id} className="flex items-center gap-1">
                   <CardView
@@ -710,7 +712,7 @@ export function DeckWorkshopScreen({
                   <button
                     type="button"
                     onClick={() => remove(c)}
-                    className="btn-brass h-7 w-7 shrink-0 rounded-md text-[14px] leading-none font-bold"
+                    className="agora-btn-marble h-7 w-7 shrink-0 rounded-md text-[14px] leading-none font-bold"
                     aria-label={`Remove ${c.name}`}
                   >
                     −
@@ -719,7 +721,7 @@ export function DeckWorkshopScreen({
                     type="button"
                     onClick={() => add(c)}
                     disabled={!!addBlocker(c, deck.cards, counts)}
-                    className="btn-brass h-7 w-7 shrink-0 rounded-md text-[14px] leading-none font-bold"
+                    className="agora-btn-marble h-7 w-7 shrink-0 rounded-md text-[14px] leading-none font-bold"
                     aria-label={`Add ${c.name}`}
                   >
                     +
@@ -727,8 +729,8 @@ export function DeckWorkshopScreen({
                 </div>
               ))}
             </div>
-            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[rgba(201,162,75,0.2)] bg-black/25 px-4 py-2" data-testid="workshop-rail-footer">
-              <span className="text-[11px] text-[#6f6656]">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[rgba(169,123,58,0.25)] bg-[#F2EADA]/60 px-4 py-2" data-testid="workshop-rail-footer">
+              <span className="text-[11px] text-[#8A7F6C]">
                 {rows.length} unique · {deck.cards.length} / {DECK_SIZE}
               </span>
               <button
@@ -737,7 +739,7 @@ export function DeckWorkshopScreen({
                 onClick={() => {
                   if (typeof window === 'undefined' || window.confirm('Remove every card from this deck?')) setCards([]);
                 }}
-                className="rounded-md px-2 py-0.5 text-[11.5px] font-semibold text-[#a89d86] enabled:hover:bg-rose-500/10 enabled:hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-40"
+                className="rounded-md px-2 py-0.5 text-[11.5px] font-semibold text-[#735844] enabled:hover:bg-[#C0532E]/10 enabled:hover:text-[#C0532E] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Clear deck
               </button>
@@ -747,7 +749,7 @@ export function DeckWorkshopScreen({
       </div>
 
       {toast && (
-        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 animate-pop-in rounded-full border border-emerald-400/50 bg-[#0f1a14]/95 px-5 py-2 text-[13px] text-emerald-100 shadow-xl">
+        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 animate-pop-in rounded-full border border-[#6B7A3A]/50 bg-[#EAF0D8] px-5 py-2 text-[13px] text-[#4A5624] shadow-xl">
           ✓ {toast}
         </div>
       )}

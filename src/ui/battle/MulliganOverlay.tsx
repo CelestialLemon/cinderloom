@@ -1,4 +1,6 @@
 // Cinderloom — opening-hand mulligan overlay shown over the Battlefield.
+// Sunstone Agora: a sunlit Parian-marble temple tablet over a warm travertine
+// backdrop, with a Greek-key terracotta frieze and bronze/terracotta CTAs.
 import { useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { MAX_LOOM_CAP, getCard, type CardInstance, type MatchModifiers, type PlayerIndex, type Warden } from '../../engine';
 import { WardenPortraitSvg } from '../../art';
@@ -94,24 +96,36 @@ export function MulliganOverlay({ hand, warden, seat = 0, modifiers, onConfirm }
   };
 
   return (
-    <div ref={rootRef} className="absolute inset-0 z-50 flex animate-fade-in items-center justify-center bg-black/70 p-4 backdrop-blur-[3px]" role="dialog" aria-modal="true" aria-label="Mulligan">
+    <div
+      ref={rootRef}
+      className="absolute inset-0 z-50 flex animate-fade-in items-center justify-center p-4 backdrop-blur-sm"
+      style={{ background: 'rgba(59, 42, 30, 0.35)' }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Mulligan"
+    >
       <div
-        className={`panel-brass flex max-h-full w-full animate-pop-in flex-col items-center overflow-y-auto rounded-2xl px-6 ${compact ? 'gap-3 py-4' : 'gap-4 py-5'}`}
+        className={`agora-panel flex max-h-full w-full animate-pop-in flex-col items-center overflow-y-auto rounded-2xl px-6 ${compact ? 'gap-3 py-4' : 'gap-4 py-5'}`}
         style={{ maxWidth: panelW }}
         data-testid="mulligan-panel"
       >
+        {/* Greek-key terracotta frieze */}
+        <div
+          className="h-[8px] w-full shrink-0 rounded-sm"
+          style={{ backgroundImage: 'var(--agora-meander-tex)', backgroundRepeat: 'repeat-x', backgroundSize: '16px 8px', opacity: 0.7 }}
+        />
         <div className="flex w-full items-center gap-3">
-          <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full border border-amber-200/50">
+          <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full border-2" style={{ borderColor: 'rgba(169,123,58,0.6)' }}>
             <WardenPortraitSvg warden={warden.id} className="h-full w-full" />
           </div>
           <div className="min-w-0 flex-1">
             <h2 className="font-display text-xl font-bold tracking-widest text-gilded uppercase">Opening Hand</h2>
-            <p className="font-lore text-[14px] text-[#cfc3aa] italic">
+            <p className="font-lore text-[14px] text-[#735844] italic">
               {warden.name}: “{warden.quotes.greeting}”
             </p>
           </div>
         </div>
-        <p className="text-[13px] text-[#b5a890]">Click any card to mark it for a redraw. Marked cards are shuffled back and replaced.</p>
+        <p className="text-[13px] text-[#735844]">Click any card to mark it for a redraw. Marked cards are shuffled back and replaced.</p>
         <div className="flex flex-wrap justify-center" style={{ gap: GAP, maxWidth: perRow * CARD_W * scale + GAP * (perRow - 1) + 1 }} data-testid="mulligan-hand">
           {hand.map((c) => {
             const card = getCard(c.cardId);
@@ -129,7 +143,15 @@ export function MulliganOverlay({ hand, warden, seat = 0, modifiers, onConfirm }
                   />
                 </div>
                 {swap && (
-                  <span className="pointer-events-none absolute top-1/2 left-1/2 z-30 -translate-x-1/2 -translate-y-1/2 -rotate-12 rounded-lg border-2 border-orange-200 bg-gradient-to-b from-orange-500 to-rose-700 px-3 py-1 font-display text-lg font-bold tracking-widest text-white uppercase shadow-[0_0_24px_rgba(249,115,22,0.8)]">
+                  <span
+                    className="pointer-events-none absolute top-1/2 left-1/2 z-30 -translate-x-1/2 -translate-y-1/2 -rotate-12 rounded-lg border-2 px-3 py-1 font-display text-lg font-bold tracking-widest uppercase shadow-lg"
+                    style={{
+                      borderColor: '#F0D49A',
+                      background: 'linear-gradient(180deg, #D66A43, #8A3618)',
+                      color: '#FFF6EA',
+                      boxShadow: '0 0 18px rgba(192,83,46,0.7)',
+                    }}
+                  >
                     ⟲ Swap
                   </span>
                 )}
@@ -137,12 +159,15 @@ export function MulliganOverlay({ hand, warden, seat = 0, modifiers, onConfirm }
             );
           })}
         </div>
-        <div className="w-full max-w-[880px] rounded-lg border border-orange-400/30 bg-orange-500/10 px-3 py-2 text-[12px] leading-snug text-orange-50/90">
-          <span className="font-display font-bold text-orange-300">Tip · </span>
-          {openingHandTipLead(seat, modifiers)} Once per turn you may <span className="font-semibold text-orange-200">Kindle</span> any card
+        <div
+          className="w-full max-w-[880px] rounded-lg border px-3 py-2 text-[12px] leading-snug"
+          style={{ borderColor: 'rgba(192,83,46,0.35)', background: 'rgba(242,234,218,0.7)', color: '#735844' }}
+        >
+          <span className="font-display font-bold text-[#C0532E]">Tip · </span>
+          {openingHandTipLead(seat, modifiers)} Once per turn you may <span className="font-semibold text-[#A6431F]">Kindle</span> any card
           from hand for +1 max Loom (up to {MAX_LOOM_CAP}), +1 Attunement in its Order and its Kindle Echo — great for cards you can't use yet.
         </div>
-        <button type="button" onClick={confirm} className="btn-ember rounded-xl px-10 py-2.5 font-display text-base font-bold tracking-[0.14em] uppercase">
+        <button type="button" onClick={confirm} className="agora-btn-terracotta rounded-xl px-10 py-2.5 text-base font-bold tracking-[0.14em] uppercase">
           {marked.size === 0 ? 'Keep All' : `Confirm Mulligan (${marked.size})`}
         </button>
       </div>

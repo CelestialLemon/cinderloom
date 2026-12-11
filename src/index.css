@@ -1,33 +1,34 @@
 @import "tailwindcss";
 
 /* ------------------------------------------------------------------------
-   Cinderloom — Illuminated Gilded Ash & Hammered Brass Tabletop
+   Cinderloom — Sunstone Agora: Travertine, Parian Marble & Pompeian Fresco
+   Light-mode Mediterranean fantasy aesthetic.
    ------------------------------------------------------------------------ */
 
 @theme {
-  --font-display: "Cinzel", "Trajan Pro", "Cormorant SC", Georgia, "Times New Roman", serif;
-  --font-lore: "Crimson Pro", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Cinzel", Georgia, serif;
+  --font-lore: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Cormorant Garamond", Georgia, serif;
 
-  --color-ink-950: #0b0a0e;
-  --color-ink-900: #141219;
-  --color-ink-850: #1c1822;
-  --color-ink-800: #241f2b;
-  --color-ink-700: #2f2937;
-  --color-brass-300: #e8c97a;
-  --color-brass-400: #d8b45e;
-  --color-brass-500: #c9a24b;
-  --color-brass-600: #a8822f;
-  --color-brass-700: #7c5f22;
-  --color-parchment: #f3ead8;
-  --color-ash: #b5a890;
+  --color-ink-950: #3b2a1e;
+  --color-ink-900: #4a3626;
+  --color-ink-850: #5a4330;
+  --color-ink-800: #6a503a;
+  --color-ink-700: #735844;
+  --color-brass-300: #f0d49a;
+  --color-brass-400: #d9b46a;
+  --color-brass-500: #c2913a;
+  --color-brass-600: #a97b3a;
+  --color-brass-700: #7e5a26;
+  --color-parchment: #fbfaf6;
+  --color-ash: #735844;
   --color-ash-dim: #8a7f6c;
-  --color-ember-300: #fdba74;
-  --color-ember-400: #fb923c;
-  --color-ember-500: #f97316;
-  --color-ember-600: #ea580c;
-  --color-loom: #67e8f9;
-  --color-crimson: #f43f5e;
+  --color-ember-300: #d66a43;
+  --color-ember-400: #c0532e;
+  --color-ember-500: #b24a25;
+  --color-ember-600: #8a3618;
+  --color-loom: #2e6e9e;
+  --color-crimson: #8e5a7a;
 
   --animate-fade-in: cl-fade-in 0.35s ease-out both;
   --animate-rise-in: cl-rise-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -38,23 +39,59 @@
 }
 
 :root {
-  --cl-bg: #0b0a0e;
-  --cl-surface: #141219;
-  --cl-surface-2: #1c1822;
-  --cl-brass: #c9a24b;
-  --cl-brass-soft: rgba(201, 162, 75, 0.28);
-  --cl-brass-faint: rgba(201, 162, 75, 0.12);
-  --cl-text: #f3ead8;
-  --cl-text-muted: #b5a890;
-  --cl-ember: #f97316;
-  --cl-loom: #67e8f9;
-  color-scheme: dark;
+  /* Sunstone Agora light-mode palette */
+  --agora-travertine: #f6f0e4;
+  --agora-travertine-deep: #eae0cc;
+  --agora-marble: #fbfaf6;
+  --agora-marble-shade: #f2eada;
+  --agora-ink: #3b2a1e;
+  --agora-ink-muted: #735844;
+  --agora-terracotta: #c0532e;
+  --agora-terracotta-light: #d66a43;
+  --agora-terracotta-deep: #8a3618;
+  --agora-azure: #2e6e9e;
+  --agora-azure-light: #4d8ec0;
+  --agora-azure-deep: #1e4e75;
+  --agora-olive: #6b7a3a;
+  --agora-olive-light: #8ba052;
+  --agora-olive-deep: #4a5624;
+  --agora-bronze: #a97b3a;
+  --agora-bronze-bright: #f0d49a;
+  --agora-bronze-mid: #c2913a;
+  --agora-bronze-deep: #7e5a26;
+  --agora-plum: #8e5a7a;
+  --agora-plum-light: #b47ea0;
+  --agora-plum-deep: #623953;
+  --agora-border: #d9ccb3;
+  --agora-border-strong: #b88a44;
+  --agora-stone-shadow: #cdbd9e;
+  --agora-dawn-wash: rgba(250, 178, 130, 0.34);
+  --agora-zenith-wash: rgba(255, 250, 225, 0.52);
+  --agora-eclipse-wash: rgba(206, 160, 196, 0.34);
+
+  /* Inline SVG data-URI textures */
+  --agora-marble-tex: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='520' height='360'><filter id='m'><feTurbulence type='turbulence' baseFrequency='.006 .018' numOctaves='4' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .52 0 0 0 0 .46 0 0 0 0 .40 -4.5 0 0 0 .34'/></filter><rect width='100%' height='100%' filter='url(%23m)'/></svg>");
+  --agora-meander-tex: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='7'><path d='M0 6.5H10V.8H3.5V4H7' fill='none' stroke='%23C0532E' stroke-width='1.2'/></svg>");
+  --agora-meander-bronze: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='7'><path d='M0 6.5H10V.8H3.5V4H7' fill='none' stroke='%23A97B3A' stroke-width='1.2'/></svg>");
+
+  /* Legacy aliases kept so any stray var() reference still resolves. */
+  --cl-bg: var(--agora-travertine);
+  --cl-surface: var(--agora-marble);
+  --cl-surface-2: var(--agora-marble-shade);
+  --cl-brass: var(--agora-bronze);
+  --cl-brass-soft: rgba(169, 123, 58, 0.28);
+  --cl-brass-faint: rgba(169, 123, 58, 0.12);
+  --cl-text: var(--agora-ink);
+  --cl-text-muted: var(--agora-ink-muted);
+  --cl-ember: var(--agora-terracotta);
+  --cl-loom: var(--agora-azure);
+  color-scheme: light;
 }
 
 html,
 body {
-  background-color: var(--cl-bg);
-  color: var(--cl-text);
+  background-color: var(--agora-travertine);
+  color: var(--agora-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -63,23 +100,22 @@ body {
 body {
   min-height: 100vh;
   background-image:
-    radial-gradient(ellipse 80% 55% at 50% -8%, rgba(249, 115, 22, 0.14), transparent 62%),
-    radial-gradient(ellipse 60% 45% at 85% 110%, rgba(201, 162, 75, 0.09), transparent 60%),
-    radial-gradient(ellipse 50% 40% at 0% 100%, rgba(103, 232, 249, 0.04), transparent 60%),
-    linear-gradient(180deg, #0f0d13 0%, #0b0a0e 60%, #09080c 100%);
+    var(--agora-marble-tex),
+    radial-gradient(110% 80% at 88% 0%, #ffffff 0%, rgba(255, 250, 235, 0.5) 38%, transparent 70%),
+    linear-gradient(165deg, #fbf8f1 0%, #f4ecdc 52%, #eae0cc 100%);
   background-attachment: fixed;
 }
 
 ::selection {
-  background: rgba(201, 162, 75, 0.35);
-  color: #fff8e8;
+  background: rgba(169, 123, 58, 0.3);
+  color: #3b2a1e;
 }
 
 /* ---------------------------------------------------------------- scrollbars */
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(201, 162, 75, 0.35) transparent;
+  scrollbar-color: rgba(169, 123, 58, 0.4) transparent;
 }
 *::-webkit-scrollbar {
   width: 8px;
@@ -89,13 +125,13 @@ body {
   background: transparent;
 }
 *::-webkit-scrollbar-thumb {
-  background: rgba(201, 162, 75, 0.28);
+  background: rgba(169, 123, 58, 0.35);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(201, 162, 75, 0.5);
+  background: rgba(169, 123, 58, 0.55);
   background-clip: padding-box;
 }
 
@@ -103,85 +139,106 @@ body {
 
 /* `font-display`, `font-lore` and `font-sans` come from the @theme font tokens above. */
 
-/* Hammered-brass panel: dark walnut fill, bevelled antique brass rim. */
+/* Veined marble panel with a terracotta Greek-key frieze and carved bevel. */
 @utility panel-brass {
+  position: relative;
   background:
-    linear-gradient(180deg, rgba(255, 240, 210, 0.035), transparent 40%),
-    linear-gradient(160deg, #1c1822 0%, #141219 100%);
-  border: 1px solid rgba(201, 162, 75, 0.28);
+    var(--agora-marble-tex),
+    linear-gradient(180deg, var(--agora-marble) 0%, var(--agora-marble-shade) 100%);
+  border: 1px solid #ddd0b8;
   box-shadow:
-    inset 0 1px 0 rgba(255, 232, 180, 0.08),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
-    0 10px 30px -12px rgba(0, 0, 0, 0.8);
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -3px 0 rgba(169, 123, 58, 0.16),
+    0 10px 26px -14px rgba(59, 42, 30, 0.35);
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 7px;
+    background-image: var(--agora-meander-tex);
+    background-repeat: repeat-x;
+    background-size: 14px 7px;
+    opacity: 0.55;
+    pointer-events: none;
+  }
 }
 
 @utility bevel-brass {
-  border: 1px solid rgba(201, 162, 75, 0.45);
+  border: 1px solid rgba(169, 123, 58, 0.5);
   box-shadow:
-    inset 0 1px 0 rgba(255, 232, 180, 0.18),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
-    0 0 0 1px rgba(0, 0, 0, 0.6);
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -2px 0 rgba(169, 123, 58, 0.18),
+    0 0 0 1px rgba(59, 42, 30, 0.08);
 }
 
+/* Gilded bronze text: warm bronze gradient with a carved shadow. */
 @utility text-gilded {
-  background: linear-gradient(180deg, #fff1c7 0%, #e8c97a 38%, #c9a24b 62%, #8a6a26 100%);
+  background: linear-gradient(180deg, #7e5a26 0%, #a97b3a 45%, #c2913a 70%, #7e5a26 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.6));
 }
 
 @utility divider-brass {
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(201, 162, 75, 0.55), transparent);
+  background: linear-gradient(90deg, transparent, rgba(169, 123, 58, 0.55), transparent);
 }
 
-/* Gilded ember CTA button. */
+/* Sun-baked terracotta CTA button. */
 @utility btn-ember {
-  background: linear-gradient(180deg, #fb923c 0%, #ea580c 55%, #b23c07 100%);
-  color: #fff7ea;
-  border: 1px solid rgba(255, 210, 140, 0.65);
+  background: linear-gradient(180deg, #d66a43 0%, #c0532e 55%, #a8431f 100%);
+  color: #fff6ea;
+  border: 1px solid rgba(138, 54, 24, 0.7);
   box-shadow:
-    inset 0 1px 0 rgba(255, 240, 200, 0.55),
-    inset 0 -2px 0 rgba(90, 20, 0, 0.45),
-    0 0 24px -4px rgba(249, 115, 22, 0.55),
-    0 8px 18px -8px rgba(0, 0, 0, 0.9);
-  text-shadow: 0 1px 1px rgba(80, 20, 0, 0.6);
+    inset 0 1px 0 rgba(255, 230, 200, 0.5),
+    inset 0 -2px 0 rgba(90, 30, 8, 0.4),
+    0 4px 0 #8a3618,
+    0 10px 20px -10px rgba(59, 42, 30, 0.5);
+  text-shadow: 0 1px 1px rgba(90, 30, 8, 0.5);
   transition:
     transform 0.15s ease,
     box-shadow 0.2s ease,
     filter 0.2s ease;
   &:hover:not(:disabled) {
-    filter: brightness(1.08);
+    filter: brightness(1.06);
     box-shadow:
-      inset 0 1px 0 rgba(255, 240, 200, 0.6),
-      inset 0 -2px 0 rgba(90, 20, 0, 0.45),
-      0 0 34px -2px rgba(249, 115, 22, 0.75),
-      0 10px 22px -8px rgba(0, 0, 0, 0.9);
+      inset 0 1px 0 rgba(255, 230, 200, 0.55),
+      inset 0 -2px 0 rgba(90, 30, 8, 0.4),
+      0 4px 0 #8a3618,
+      0 12px 24px -10px rgba(59, 42, 30, 0.55);
   }
   &:active:not(:disabled) {
-    transform: translateY(1px);
+    transform: translateY(2px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 230, 200, 0.4),
+      inset 0 -1px 0 rgba(90, 30, 8, 0.4),
+      0 2px 0 #8a3618,
+      0 6px 12px -8px rgba(59, 42, 30, 0.5);
   }
   &:disabled {
-    filter: grayscale(0.85) brightness(0.6);
+    filter: grayscale(0.7) brightness(0.85);
     cursor: not-allowed;
     box-shadow: none;
   }
 }
 
-/* Quiet brass outline button. */
+/* Quiet bronze outline button. */
 @utility btn-brass {
-  background: linear-gradient(180deg, rgba(201, 162, 75, 0.14), rgba(201, 162, 75, 0.04));
-  color: #f3ead8;
-  border: 1px solid rgba(201, 162, 75, 0.4);
-  box-shadow: inset 0 1px 0 rgba(255, 232, 180, 0.1);
+  background: linear-gradient(180deg, rgba(169, 123, 58, 0.12), rgba(169, 123, 58, 0.04));
+  color: var(--agora-ink);
+  border: 1px solid rgba(169, 123, 58, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
   transition:
     background 0.15s ease,
     border-color 0.15s ease,
     color 0.15s ease;
   &:hover:not(:disabled) {
-    background: linear-gradient(180deg, rgba(201, 162, 75, 0.26), rgba(201, 162, 75, 0.08));
-    border-color: rgba(232, 201, 122, 0.75);
-    color: #fff8e8;
+    background: linear-gradient(180deg, rgba(169, 123, 58, 0.22), rgba(169, 123, 58, 0.08));
+    border-color: rgba(184, 138, 68, 0.8);
+    color: #2a1c10;
   }
   &:disabled {
     opacity: 0.45;
@@ -191,19 +248,19 @@ body {
 
 /* Filter / toggle pill. */
 @utility pill-toggle {
-  border: 1px solid rgba(201, 162, 75, 0.22);
-  background: rgba(20, 18, 25, 0.7);
-  color: #b5a890;
+  border: 1px solid rgba(169, 123, 58, 0.3);
+  background: rgba(251, 250, 246, 0.8);
+  color: var(--agora-ink-muted);
   transition: all 0.15s ease;
   &:hover {
-    color: #f3ead8;
-    border-color: rgba(201, 162, 75, 0.5);
+    color: var(--agora-ink);
+    border-color: rgba(169, 123, 58, 0.6);
   }
   &[data-active="true"] {
-    color: #1a1206;
-    background: linear-gradient(180deg, #e8c97a, #c9a24b);
-    border-color: #e8c97a;
-    box-shadow: 0 0 12px -3px rgba(232, 201, 122, 0.7);
+    color: #fff6ea;
+    background: linear-gradient(180deg, #c2913a, #a97b3a);
+    border-color: #b88a44;
+    box-shadow: 0 2px 8px -2px rgba(169, 123, 58, 0.6);
   }
 }
 
@@ -211,19 +268,19 @@ body {
 
 @utility card-playable {
   box-shadow:
-    0 0 0 1.5px rgba(134, 239, 172, 0.85),
-    0 0 18px -2px rgba(74, 222, 128, 0.55);
+    0 0 0 1.5px rgba(107, 122, 58, 0.85),
+    0 0 18px -2px rgba(107, 122, 58, 0.5);
 }
 @utility card-kindle {
   box-shadow:
-    0 0 0 1.5px rgba(251, 146, 60, 0.95),
-    0 0 22px -2px rgba(249, 115, 22, 0.7);
+    0 0 0 1.5px rgba(192, 83, 46, 0.95),
+    0 0 22px -2px rgba(192, 83, 46, 0.65);
   animation: cl-ember-pulse 2.2s ease-in-out infinite;
 }
 @utility card-selected {
   box-shadow:
-    0 0 0 2px rgba(255, 236, 170, 0.95),
-    0 0 26px 0 rgba(232, 201, 122, 0.65);
+    0 0 0 2px rgba(184, 138, 68, 0.95),
+    0 0 26px 0 rgba(169, 123, 58, 0.6);
 }
 @utility card-mythic {
   position: relative;
@@ -236,9 +293,9 @@ body {
     background: linear-gradient(
       115deg,
       transparent 30%,
-      rgba(255, 236, 170, 0.16) 45%,
-      rgba(255, 255, 255, 0.22) 50%,
-      rgba(255, 236, 170, 0.16) 55%,
+      rgba(240, 212, 154, 0.2) 45%,
+      rgba(255, 255, 255, 0.35) 50%,
+      rgba(240, 212, 154, 0.2) 55%,
       transparent 70%
     );
     background-size: 250% 100%;
@@ -247,9 +304,9 @@ body {
   }
 }
 
-/* Sanctum Trial upgrade: a warm gold halo (filter, so it stacks with the state box-shadows) and a slow sheen. */
+/* Sanctum Trial upgrade: a warm bronze halo (filter, so it stacks with the state box-shadows) and a slow sheen. */
 @utility card-gilded {
-  filter: drop-shadow(0 0 6px rgba(252, 211, 77, 0.55));
+  filter: drop-shadow(0 0 6px rgba(194, 145, 58, 0.55));
   &::before {
     content: "";
     position: absolute;
@@ -260,9 +317,9 @@ body {
     background: linear-gradient(
       125deg,
       transparent 35%,
-      rgba(253, 230, 138, 0.18) 48%,
-      rgba(255, 251, 235, 0.25) 50%,
-      rgba(253, 230, 138, 0.18) 52%,
+      rgba(240, 212, 154, 0.22) 48%,
+      rgba(255, 251, 235, 0.32) 50%,
+      rgba(240, 212, 154, 0.22) 52%,
       transparent 65%
     );
     background-size: 260% 100%;
@@ -276,6 +333,319 @@ body {
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+/* ---------------------------------------------------------------- Sunstone Agora surfaces */
+
+/* Veined marble stone slab with a terracotta Greek-key meander frieze. */
+.agora-panel {
+  position: relative;
+  background:
+    var(--agora-marble-tex),
+    linear-gradient(180deg, var(--agora-marble) 0%, var(--agora-marble-shade) 100%);
+  border: 1px solid #ddd0b8;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -3px 0 rgba(169, 123, 58, 0.16),
+    0 10px 26px -14px rgba(59, 42, 30, 0.35);
+}
+.agora-panel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 7px;
+  background-image: var(--agora-meander-tex);
+  background-repeat: repeat-x;
+  background-size: 14px 7px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* Travertine mosaic floor: 12px tessera grid, warm marble light, recessed frame. */
+.agora-mosaic-floor {
+  background:
+    repeating-linear-gradient(0deg, transparent 0 11px, rgba(169, 123, 58, 0.14) 11px 12px),
+    repeating-linear-gradient(90deg, transparent 0 11px, rgba(169, 123, 58, 0.14) 11px 12px),
+    radial-gradient(90% 70% at 50% 20%, rgba(255, 250, 235, 0.55), transparent 70%),
+    linear-gradient(180deg, var(--agora-travertine) 0%, var(--agora-travertine-deep) 100%);
+  border: 1px solid var(--agora-border);
+  box-shadow:
+    inset 0 2px 6px rgba(59, 42, 30, 0.12),
+    inset 0 0 0 4px rgba(234, 224, 204, 0.6);
+}
+
+/* Chiseled Parian marble button. */
+.agora-btn-marble {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background:
+    var(--agora-marble-tex),
+    linear-gradient(180deg, var(--agora-marble) 0%, var(--agora-marble-shade) 100%);
+  color: var(--agora-ink);
+  border: 1px solid var(--agora-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 4px 0 var(--agora-stone-shadow),
+    0 8px 16px -8px rgba(59, 42, 30, 0.4);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.15s ease,
+    filter 0.15s ease;
+  &:hover:not(:disabled) {
+    filter: brightness(1.03);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.6),
+      0 2px 0 var(--agora-stone-shadow),
+      0 4px 8px -6px rgba(59, 42, 30, 0.4);
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+}
+
+/* Sun-baked terracotta Strike / primary CTA. */
+.agora-btn-terracotta {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: linear-gradient(180deg, #d66a43, #b24a25);
+  color: #fff6ea;
+  border: 1px solid rgba(138, 54, 24, 0.7);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 230, 200, 0.5),
+    0 4px 0 #8a3618,
+    0 10px 20px -10px rgba(59, 42, 30, 0.5);
+  text-shadow: 0 1px 1px rgba(90, 30, 8, 0.5);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.15s ease,
+    filter 0.15s ease;
+  &:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 230, 200, 0.4),
+      0 2px 0 #8a3618,
+      0 5px 10px -7px rgba(59, 42, 30, 0.5);
+  }
+  &:disabled {
+    filter: grayscale(0.7) brightness(0.85);
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+}
+
+/* Burnished bronze Kindle / accent button. */
+.agora-btn-bronze {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: linear-gradient(180deg, #f0d49a, #c2913a);
+  color: #3b2a1e;
+  border: 1px solid rgba(126, 90, 38, 0.7);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 245, 220, 0.7),
+    0 4px 0 #8c672c,
+    0 10px 20px -10px rgba(59, 42, 30, 0.5);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.15s ease,
+    filter 0.15s ease;
+  &:hover:not(:disabled) {
+    filter: brightness(1.05);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 245, 220, 0.5),
+      0 2px 0 #8c672c,
+      0 5px 10px -7px rgba(59, 42, 30, 0.5);
+  }
+  &:disabled {
+    filter: grayscale(0.6) brightness(0.9);
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+}
+
+/* Monumental marble End Turn slab with bronze corner rivets. */
+.agora-btn-endturn {
+  position: relative;
+  font-family: var(--font-display);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  background:
+    var(--agora-marble-tex),
+    linear-gradient(180deg, var(--agora-marble) 0%, var(--agora-marble-shade) 100%);
+  color: var(--agora-ink);
+  border: 1px solid var(--agora-border-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 5px 0 var(--agora-stone-shadow),
+    0 12px 24px -10px rgba(59, 42, 30, 0.45);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.15s ease,
+    filter 0.15s ease;
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    width: 7px;
+    height: 7px;
+    margin-top: -3.5px;
+    border-radius: 999px;
+    background: radial-gradient(circle at 35% 30%, #f0d49a, #a97b3a 60%, #7e5a26);
+    box-shadow: 0 1px 2px rgba(59, 42, 30, 0.5);
+    pointer-events: none;
+  }
+  &::before {
+    left: 6px;
+  }
+  &::after {
+    right: 6px;
+  }
+  &:hover:not(:disabled) {
+    filter: brightness(1.03);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.6),
+      0 3px 0 var(--agora-stone-shadow),
+      0 6px 12px -8px rgba(59, 42, 30, 0.45);
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+}
+
+/* Stamped hammered-bronze coin medallion for Loom costs & orbs. */
+.agora-drachma {
+  background:
+    radial-gradient(circle at 38% 32%, rgba(255, 245, 220, 0.9), transparent 42%),
+    radial-gradient(circle at 50% 50%, #f0d49a 0%, #c2913a 55%, #a97b3a 78%, #7e5a26 100%);
+  border: 1px solid rgba(126, 90, 38, 0.8);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 245, 220, 0.35),
+    inset 0 -2px 4px rgba(90, 60, 20, 0.4),
+    0 2px 6px -2px rgba(59, 42, 30, 0.5);
+}
+
+/* 24-tile mosaic Radiance track. */
+.agora-tessera-track {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 9px, rgba(169, 123, 58, 0.12) 9px 10px),
+    linear-gradient(180deg, var(--agora-travertine-deep), var(--agora-travertine));
+  border: 1px solid var(--agora-border);
+  border-radius: 6px;
+  box-shadow: inset 0 1px 3px rgba(59, 42, 30, 0.15);
+}
+.agora-tessera {
+  flex: 1;
+  height: 10px;
+  border-radius: 2px;
+  background: rgba(205, 189, 158, 0.5);
+  box-shadow: inset 0 1px 1px rgba(59, 42, 30, 0.15);
+}
+.agora-tessera[data-lit="terracotta"] {
+  background: linear-gradient(180deg, #d66a43, #c0532e);
+  box-shadow: 0 0 6px -1px rgba(192, 83, 46, 0.7);
+}
+.agora-tessera[data-lit="gold"] {
+  background: linear-gradient(180deg, #e8bc5e, #d9a440);
+  box-shadow: 0 0 6px -1px rgba(217, 164, 64, 0.7);
+}
+.agora-tessera[data-lit="azure"] {
+  background: linear-gradient(180deg, #4d8ec0, #2e6e9e);
+  box-shadow: 0 0 6px -1px rgba(46, 110, 158, 0.7);
+}
+
+/* Pedimented marble card silhouette & bronze-framed art well. */
+.agora-stele-frame {
+  position: relative;
+  background:
+    var(--agora-marble-tex),
+    linear-gradient(180deg, var(--agora-marble) 0%, var(--agora-marble-shade) 100%);
+  border: 1px solid var(--agora-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 8px 20px -12px rgba(59, 42, 30, 0.4);
+}
+.agora-stele-frame::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 12%;
+  right: 12%;
+  height: 7px;
+  background: linear-gradient(180deg, var(--agora-marble), var(--agora-marble-shade));
+  border: 1px solid var(--agora-border);
+  border-bottom: none;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  pointer-events: none;
+}
+.agora-art-well {
+  border: 2px solid var(--agora-bronze);
+  box-shadow:
+    inset 0 2px 6px rgba(59, 42, 30, 0.25),
+    inset 0 0 0 1px rgba(240, 212, 154, 0.4);
+  background: var(--agora-travertine-deep);
+}
+
+/* Pedimented marble Shrine slab with temple roof and bronze architrave. */
+.agora-shrine-temple {
+  position: relative;
+  background:
+    var(--agora-marble-tex),
+    linear-gradient(180deg, var(--agora-marble) 0%, var(--agora-marble-shade) 100%);
+  border: 1px solid var(--agora-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 10px 24px -12px rgba(59, 42, 30, 0.4);
+}
+.agora-shrine-temple::before {
+  content: "";
+  position: absolute;
+  top: -12px;
+  left: 6%;
+  right: 6%;
+  height: 12px;
+  background: linear-gradient(180deg, var(--agora-marble), var(--agora-marble-shade));
+  border: 1px solid var(--agora-border);
+  border-bottom: none;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  pointer-events: none;
+}
+.agora-shrine-temple::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #7e5a26, #c2913a 30%, #f0d49a 50%, #c2913a 70%, #7e5a26);
+  pointer-events: none;
 }
 
 /* ---------------------------------------------------------------- keyframes */
@@ -311,10 +681,10 @@ body {
 @keyframes cl-ember-pulse {
   0%,
   100% {
-    filter: drop-shadow(0 0 0 rgba(249, 115, 22, 0));
+    filter: drop-shadow(0 0 0 rgba(192, 83, 46, 0));
   }
   50% {
-    filter: drop-shadow(0 0 8px rgba(249, 115, 22, 0.55));
+    filter: drop-shadow(0 0 8px rgba(192, 83, 46, 0.55));
   }
 }
 @keyframes cl-shimmer {
@@ -357,10 +727,10 @@ body {
 }
 @keyframes cl-dial-pulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(252, 211, 77, 0.75);
+    box-shadow: 0 0 0 0 rgba(194, 145, 58, 0.75);
   }
   100% {
-    box-shadow: 0 0 0 18px rgba(252, 211, 77, 0);
+    box-shadow: 0 0 0 18px rgba(194, 145, 58, 0);
   }
 }
 @keyframes cl-banner {
@@ -499,6 +869,215 @@ body {
   }
 }
 
+/* ---------------------------------------------------------------- Sunstone Agora motion */
+
+/* Card enters from deck with a stone-tablet slide & settle. */
+@keyframes agora-deal {
+  0% {
+    opacity: 0;
+    transform: translate(-40px, 24px) rotate(-6deg) scale(0.9);
+  }
+  60% {
+    opacity: 1;
+    transform: translate(4px, -2px) rotate(1.5deg) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0) scale(1);
+  }
+}
+
+/* Heavy wind-up recoil → fast ram-lunge → settle. */
+@keyframes agora-lunge-up {
+  0% {
+    transform: translateY(0);
+  }
+  25% {
+    transform: translateY(6px);
+  }
+  55% {
+    transform: translateY(-18px);
+  }
+  75% {
+    transform: translateY(-4px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+@keyframes agora-lunge-down {
+  0% {
+    transform: translateY(0);
+  }
+  25% {
+    transform: translateY(-6px);
+  }
+  55% {
+    transform: translateY(18px);
+  }
+  75% {
+    transform: translateY(4px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* 3px camera/board impact shake. */
+@keyframes agora-shake {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  20% {
+    transform: translate(-3px, 2px);
+  }
+  40% {
+    transform: translate(3px, -2px);
+  }
+  60% {
+    transform: translate(-2px, -2px);
+  }
+  80% {
+    transform: translate(2px, 2px);
+  }
+}
+
+/* Bright chalk-gold specular sunlight glint sweeping diagonally across marble. */
+@keyframes agora-sun-sweep {
+  0% {
+    background-position: -120% -120%;
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    background-position: 120% 120%;
+    opacity: 0;
+  }
+}
+
+/* Bronze coin flares with a warm brazier glow. */
+@keyframes agora-drachma-flare {
+  0% {
+    filter: drop-shadow(0 0 0 rgba(194, 145, 58, 0));
+    transform: scale(1);
+  }
+  40% {
+    filter: drop-shadow(0 0 12px rgba(240, 212, 154, 0.9));
+    transform: scale(1.12);
+  }
+  100% {
+    filter: drop-shadow(0 0 0 rgba(194, 145, 58, 0));
+    transform: scale(1);
+  }
+}
+
+/* Chiseled damage numeral pops in with crisp impact scale and drifts up. */
+@keyframes agora-damage-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.6) translateY(0);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.9) translateY(-22px);
+  }
+}
+
+/* Flying mosaic shard burst driven by --tx/--ty/--rot custom properties. */
+@keyframes agora-tessera-fly {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx, 0), var(--ty, -40px)) rotate(var(--rot, 180deg)) scale(0.4);
+  }
+}
+
+/* Unit defeat crumble/fade. */
+@keyframes agora-shatter {
+  0% {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.85) rotate(4deg) translateY(8px);
+    filter: blur(2px);
+  }
+}
+
+/* Carved marble banner unfurl for Kindle/Phase callouts. */
+@keyframes agora-toast-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-24px) scaleY(0.6);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(4px) scaleY(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+.agora-anim-deal {
+  animation: agora-deal 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.agora-anim-lunge-up {
+  animation: agora-lunge-up 0.65s cubic-bezier(0.5, 0, 0.3, 1) both;
+}
+.agora-anim-lunge-down {
+  animation: agora-lunge-down 0.65s cubic-bezier(0.5, 0, 0.3, 1) both;
+}
+.agora-anim-shake {
+  animation: agora-shake 0.42s linear both;
+}
+.agora-anim-sun-sweep {
+  animation: agora-sun-sweep 0.85s ease-out both;
+}
+.agora-anim-drachma-flare {
+  animation: agora-drachma-flare 0.85s ease-out both;
+}
+.agora-anim-damage-stamp {
+  animation: agora-damage-stamp 0.95s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.agora-anim-tessera-fly {
+  animation: agora-tessera-fly 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.agora-anim-shatter {
+  animation: agora-shatter 0.45s ease-in both;
+}
+.agora-anim-toast-drop {
+  animation: agora-toast-drop 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agora-anim-deal,
+  .agora-anim-lunge-up,
+  .agora-anim-lunge-down,
+  .agora-anim-shake,
+  .agora-anim-sun-sweep,
+  .agora-anim-drachma-flare,
+  .agora-anim-damage-stamp,
+  .agora-anim-tessera-fly,
+  .agora-anim-shatter,
+  .agora-anim-toast-drop {
+    animation: none !important;
+  }
+}
+
 /* ---------------------------------------------------------------- Sanctum Trial journey map */
 
 @keyframes tj-mote {
@@ -540,7 +1119,7 @@ body {
 }
 .tj-mote {
   opacity: 0;
-  box-shadow: 0 0 6px 1px rgba(251, 146, 60, 0.8);
+  box-shadow: 0 0 6px 1px rgba(192, 83, 46, 0.8);
   animation: tj-mote 9s ease-out infinite;
 }
 .tj-pulse {

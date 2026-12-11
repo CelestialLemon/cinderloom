@@ -1,5 +1,7 @@
-// Cinderloom — the Battlefield: three Shrines, the Sundial, the hand dock and
-// a step-by-step AI playback controller. Fits a single desktop viewport.
+// Cinderloom — the Battlefield: three pedimented Shrine temples, the carved
+// marble Sundial, a fanned hand dock and a step-by-step AI playback controller.
+// Sunstone Agora light mode: a sunlit travertine & mosaic temple sanctuary with
+// weighty stone & mosaic combat motion. Fits a single desktop viewport.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import {
   ATTUNED_ORDERS,
@@ -29,6 +31,7 @@ import {
   tryApplyAction,
   type ActionResult,
   type CardInstance,
+  type DialPhase,
   type GameAction,
   type GameState,
   type MatchModifiers,
@@ -39,7 +42,7 @@ import {
   type UnitState,
   type Warden,
 } from '../../engine';
-import { CardArtSvg, LoomIconSvg, ORDER_META, OrderEmblemSvg, RadianceIconSvg, SHRINE_COLORS, ShrineCrestSvg, WardenPortraitSvg, DialPhaseIconSvg } from '../../art';
+import { CardArtSvg, LoomIconSvg, ORDER_META, OrderEmblemSvg, RadianceIconSvg, SHRINE_COLORS, ShrineCrestSvg, WardenPortraitSvg, DialPhaseIconSvg, SUNSTONE_WORLD_ART, resolveSunstoneAsset, getShrineArtAsset } from '../../art';
 import { musicEngine, soundEngine } from '../../audio';
 import { CardView } from '../components/CardView';
 import { BowIcon, FlameIcon, HeartIcon, PlayIcon, SearchIcon, ShieldIcon, SparkIcon, SwordIcon } from '../components/UiIcons';
@@ -128,12 +131,19 @@ const isBanner = (c: Callout): boolean => c.kind === 'dial' || c.kind === 'triad
 const WARDEN_RECAP_MS = 3200;
 
 const BLESSINGS: Readonly<Record<ShrineId, { label: string; tip: string; color: string }>> = {
-  verdant: { label: 'Mend', tip: 'Blessing — Mend: when you score this Shrine, heal your units here by 1.', color: '#bef264' },
-  crown: { label: 'Surge', tip: 'Blessing — Surge: when you score this Shrine, gain +1 Loom next turn.', color: '#fde047' },
-  cinder: { label: 'Scorch', tip: 'Blessing — Scorch: when you score this Shrine, deal 1 damage to an enemy at the Crown Spire or Cinder Vault.', color: '#fb923c' },
+  verdant: { label: 'Mend', tip: 'Blessing — Mend: when you score this Shrine, heal your units here by 1.', color: '#6B7A3A' },
+  crown: { label: 'Surge', tip: 'Blessing — Surge: when you score this Shrine, gain +1 Loom next turn.', color: '#C2913A' },
+  cinder: { label: 'Scorch', tip: 'Blessing — Scorch: when you score this Shrine, deal 1 damage to an enemy at the Crown Spire or Cinder Vault.', color: '#C0532E' },
 };
 
 const SLOT_NAME: Readonly<Record<SlotId, string>> = { vanguard: 'Vanguard', sanctum: 'Sanctum' };
+
+/** Phase-reactive daylight veil: always light mode, never dark. */
+const DAYLIGHT: Readonly<Record<DialPhase, string>> = {
+  dawn: 'radial-gradient(120% 95% at 12% 8%, rgba(250, 178, 130, 0.24), transparent 62%)',
+  zenith: 'radial-gradient(130% 100% at 50% 0%, rgba(255, 252, 232, 0.36), transparent 68%)',
+  eclipse: 'radial-gradient(120% 95% at 88% 12%, rgba(206, 160, 196, 0.26), transparent 62%)',
+};
 
 function channelDescription(state: GameState, u: UnitState): string {
   const def = getCard(u.cardId);
@@ -144,30 +154,29 @@ function channelDescription(state: GameState, u: UnitState): string {
 
 // ---------------------------------------------------------------- small HUD pieces
 
+/** 24-tile mosaic Radiance track with a carved Cinzel numeric readout. */
 function RadianceBar({ value, seat, tone, callouts, compact }: { value: number; seat: PlayerIndex; tone: 'player' | 'enemy'; callouts: Callout[]; compact?: boolean }) {
   // The bar and number lag behind while Radiance motes are in flight (the title always tells the truth).
   const shown = useFxHold(`radiance:${seat}`, value);
-  const pct = Math.min(100, (shown / RADIANCE_TO_WIN) * 100);
-  const fill = tone === 'player' ? 'linear-gradient(90deg,#a8822f,#fcd34d,#fff1c7)' : 'linear-gradient(90deg,#7f1d1d,#e11d48,#fda4af)';
+  const lit = tone === 'player' ? 'terracotta' : 'azure';
   return (
-    <div className={`relative flex items-center gap-1.5 ${compact ? 'w-[180px]' : 'w-[210px]'}`} title={`${value} / ${RADIANCE_TO_WIN} Radiance`} {...fxAttr.radiance(seat)}>
-      <RadianceIconSvg className={`h-5 w-5 shrink-0 ${tone === 'player' ? 'text-amber-300' : 'text-rose-300'}`} />
-      <div className="relative h-3 flex-1 overflow-hidden rounded-full border border-black/60 bg-black/60 shadow-inner">
-        <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct}%`, background: fill }} />
-        {Array.from({ length: RADIANCE_TO_WIN - 1 }, (_, i) => (
-          <span key={i} className="absolute top-0 h-full w-px bg-black/40" style={{ left: `${((i + 1) / RADIANCE_TO_WIN) * 100}%` }} />
+    <div className={`relative flex items-center gap-1.5 ${compact ? 'w-[190px]' : 'w-[220px]'}`} title={`${value} / ${RADIANCE_TO_WIN} Radiance`} {...fxAttr.radiance(seat)}>
+      <RadianceIconSvg className={`h-5 w-5 shrink-0 ${tone === 'player' ? 'text-[#C2913A]' : 'text-[#8E5A7A]'}`} />
+      <div className="agora-tessera-track flex-1">
+        {Array.from({ length: RADIANCE_TO_WIN }, (_, i) => (
+          <span key={i} className="agora-tessera" data-lit={i < shown ? lit : undefined} />
         ))}
       </div>
-      <span className="w-[46px] shrink-0 origin-right text-right font-display text-[13px] font-bold text-[#f3ead8]" {...fxAttr.radianceNum(seat)}>
+      <span className="w-[46px] shrink-0 origin-right text-right font-display text-[13px] font-bold text-[#3B2A1E]" {...fxAttr.radianceNum(seat)}>
         {shown}
-        <span className="text-[10px] text-[#8a7f6c]">/{RADIANCE_TO_WIN}</span>
+        <span className="text-[10px] text-[#8A7F6C]">/{RADIANCE_TO_WIN}</span>
       </span>
       {callouts.map((c, i) =>
         c.kind === 'radiance' ? (
           <span
             key={c.id}
             className={`animate-callout pointer-events-none absolute top-0 left-1/2 z-40 rounded-md border px-1.5 font-display text-[13px] font-bold whitespace-nowrap shadow-lg ${
-              tone === 'player' ? 'border-amber-100 bg-amber-400 text-amber-950' : 'border-rose-200 bg-rose-700 text-rose-50'
+              tone === 'player' ? 'border-[#C2913A] bg-[#F7E09E] text-[#3B2A1E]' : 'border-[#8E5A7A] bg-[#D7B8CE] text-[#3B2A1E]'
             }`}
             style={{ animationDelay: `${i * 140}ms` }}
           >
@@ -179,6 +188,7 @@ function RadianceBar({ value, seat, tone, callouts, compact }: { value: number; 
   );
 }
 
+/** Stamped bronze Drachma Loom coins in a carved travertine tray. */
 function LoomOrbs({ player, seat }: { player: PlayerState; seat: PlayerIndex }) {
   // Kindling holds the old Loom on screen until its embers reach the gauge.
   const [current, max] = useFxHold<[number, number]>(`loom:${seat}`, [player.currentLoom, player.maxLoom]);
@@ -186,28 +196,35 @@ function LoomOrbs({ player, seat }: { player: PlayerState; seat: PlayerIndex }) 
   return (
     <div className="flex items-center gap-1" title={`Loom ${player.currentLoom} / ${player.maxLoom}${player.surgeLoom ? ` · +${player.surgeLoom} Surge next turn` : ''}`}>
       <span className="inline-flex shrink-0" {...fxAttr.loom(seat)}>
-        <LoomIconSvg className="h-4 w-4 shrink-0 text-cyan-300" />
+        <LoomIconSvg className="h-4 w-4 shrink-0 text-[#2E6E9E]" />
       </span>
-      <div className="flex items-center gap-[3px]">
+      <div
+        className="flex items-center gap-[3px] rounded-full border px-1.5 py-[3px]"
+        style={{ borderColor: 'rgba(169,123,58,0.35)', background: 'linear-gradient(180deg, #EAE0CC, #F2EADA)', boxShadow: 'inset 0 1px 3px rgba(59,42,30,0.18)' }}
+      >
         {Array.from({ length: total }, (_, i) => {
           const filled = i < current;
           return (
             <span
               key={i}
-              className="h-2.5 w-2.5 rounded-full border transition-all duration-300"
-              style={{
-                borderColor: filled ? '#cffafe' : 'rgba(103,232,249,0.35)',
-                background: filled ? 'radial-gradient(circle at 35% 30%, #ecfeff, #22d3ee 55%, #0e7490)' : 'rgba(8,47,73,0.6)',
-                boxShadow: filled ? '0 0 6px rgba(103,232,249,0.8)' : undefined,
-              }}
+              className={`h-3 w-3 rounded-full transition-all duration-300 ${filled ? 'agora-drachma' : ''}`}
+              style={
+                filled
+                  ? undefined
+                  : { background: 'radial-gradient(circle at 40% 35%, #D8CBB0, #C4B494)', border: '1px solid rgba(169,123,58,0.3)', boxShadow: 'inset 0 1px 2px rgba(59,42,30,0.25)' }
+              }
             />
           );
         })}
       </div>
-      <span className="font-display text-[12px] font-bold text-cyan-100">
+      <span className="font-display text-[12px] font-bold text-[#3B2A1E]">
         {current}/{max}
       </span>
-      {player.surgeLoom > 0 && <span className="rounded-full border border-cyan-200/60 bg-cyan-500/20 px-1.5 text-[9.5px] font-bold text-cyan-100">+{player.surgeLoom} Surge</span>}
+      {player.surgeLoom > 0 && (
+        <span className="rounded-full border px-1.5 text-[9.5px] font-bold" style={{ borderColor: 'rgba(46,110,158,0.5)', background: 'rgba(46,110,158,0.12)', color: '#2E6E9E' }}>
+          +{player.surgeLoom} Surge
+        </span>
+      )}
     </div>
   );
 }
@@ -218,7 +235,7 @@ function AttunementGems({ player, seat, small }: { player: PlayerState; seat: Pl
       {ATTUNED_ORDERS.map((o) => {
         const n = player.attunement[o];
         return (
-          <span key={o} className={`flex items-center gap-0.5 ${n === 0 ? 'opacity-35' : ''}`} title={`${ORDER_META[o].name} Attunement ${n}`} {...fxAttr.attune(seat, o)}>
+          <span key={o} className={`flex items-center gap-0.5 ${n === 0 ? 'opacity-40' : ''}`} title={`${ORDER_META[o].name} Attunement ${n}`} {...fxAttr.attune(seat, o)}>
             <OrderEmblemSvg order={o} className={small ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
             <span className="font-display text-[11px] font-bold" style={{ color: ORDER_META[o].accent }}>
               {n}
@@ -236,11 +253,11 @@ function PileCount({ label, value, onClick, title }: { label: string; value: num
       type="button"
       onClick={onClick}
       disabled={!onClick}
-      className="flex flex-col items-center rounded-md border border-white/10 bg-black/30 px-1.5 py-[1px] leading-none enabled:hover:border-amber-300/50 enabled:hover:bg-black/50 disabled:cursor-default"
+      className="agora-btn-marble flex flex-col items-center rounded-md px-1.5 py-[1px] leading-none enabled:hover:brightness-105 disabled:cursor-default"
       title={title ?? label}
     >
-      <span className="font-display text-[12px] font-bold text-[#f3ead8]">{value}</span>
-      <span className="text-[8px] tracking-wider text-[#8a7f6c] uppercase">{label}</span>
+      <span className="font-display text-[12px] font-bold text-[#3B2A1E]">{value}</span>
+      <span className="text-[8px] tracking-wider text-[#8A7F6C] uppercase">{label}</span>
     </button>
   );
 }
@@ -260,19 +277,11 @@ function IconButton({ onClick, title, children, active }: { onClick: () => void;
   );
 }
 
-function ActionButton({ onClick, children, tone = 'brass', title, disabled }: { onClick: () => void; children: ReactNode; tone?: 'brass' | 'ember' | 'crimson' | 'cyan' | 'emerald'; title?: string; disabled?: boolean }) {
-  const cls =
-    tone === 'ember'
-      ? 'btn-ember'
-      : tone === 'crimson'
-        ? 'border border-rose-300/70 bg-gradient-to-b from-rose-500 to-rose-800 text-white hover:brightness-110'
-        : tone === 'cyan'
-          ? 'border border-cyan-200/70 bg-gradient-to-b from-cyan-500 to-cyan-800 text-white hover:brightness-110'
-          : tone === 'emerald'
-            ? 'border border-emerald-200/70 bg-gradient-to-b from-emerald-500 to-emerald-800 text-white hover:brightness-110'
-            : 'btn-brass';
+function ActionButton({ onClick, children, tone = 'marble', title, disabled }: { onClick: () => void; children: ReactNode; tone?: 'marble' | 'terracotta' | 'bronze' | 'azure'; title?: string; disabled?: boolean }) {
+  const cls = tone === 'terracotta' ? 'agora-btn-terracotta' : tone === 'bronze' ? 'agora-btn-bronze' : tone === 'azure' ? 'agora-btn-marble' : 'agora-btn-marble';
+  const azure = tone === 'azure' ? { borderColor: 'rgba(46,110,158,0.6)', color: '#2E6E9E' } : undefined;
   return (
-    <button type="button" onClick={onClick} title={title} disabled={disabled} className={`${cls} max-w-[300px] shrink-0 truncate rounded-lg px-2.5 py-1 text-[11.5px] font-semibold disabled:opacity-40`}>
+    <button type="button" onClick={onClick} title={title} disabled={disabled} className={`${cls} max-w-[300px] shrink-0 truncate rounded-lg px-2.5 py-1 text-[11.5px] font-semibold disabled:opacity-40`} style={azure}>
       {children}
     </button>
   );
@@ -289,11 +298,11 @@ function PileViewer({ game, warden, tab, setTab, onClose, onInspect }: { game: G
   };
   const cards = piles[tab].cards;
   return (
-    <div className="absolute inset-0 z-40 flex animate-fade-in items-center justify-center bg-black/60 p-6" onClick={onClose}>
-      <div className="panel-brass flex max-h-[80%] w-full max-w-[640px] animate-pop-in flex-col gap-3 rounded-2xl p-4" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Card piles">
+    <div className="absolute inset-0 z-40 flex animate-fade-in items-center justify-center p-6 backdrop-blur-sm" style={{ background: 'rgba(59, 42, 30, 0.35)' }} onClick={onClose}>
+      <div className="agora-panel flex max-h-[80%] w-full max-w-[640px] animate-pop-in flex-col gap-3 rounded-2xl p-4" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Card piles">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="font-display text-[15px] font-bold tracking-widest text-[#fbf3e0] uppercase">Kindle &amp; Discard Piles</h3>
-          <button type="button" onClick={onClose} className="btn-brass rounded-full px-3 py-1 text-[12px]">
+          <h3 className="font-display text-[15px] font-bold tracking-widest text-[#3B2A1E] uppercase">Kindle &amp; Discard Piles</h3>
+          <button type="button" onClick={onClose} className="agora-btn-marble rounded-full px-3 py-1 text-[12px]">
             Close (Esc)
           </button>
         </div>
@@ -305,7 +314,7 @@ function PileViewer({ game, warden, tab, setTab, onClose, onInspect }: { game: G
           ))}
         </div>
         <div className="grid min-h-[80px] grid-cols-2 gap-1.5 overflow-y-auto pr-1">
-          {cards.length === 0 && <p className="col-span-2 py-6 text-center font-lore text-[15px] text-[#8a7f6c] italic">This pile is empty.</p>}
+          {cards.length === 0 && <p className="col-span-2 py-6 text-center font-lore text-[15px] text-[#8A7F6C] italic">This pile is empty.</p>}
           {[...cards].reverse().map((c) => (
             <CardView key={c.instanceId} card={getCard(c.cardId)} size="compact" onMouseEnter={() => onInspect(c.cardId)} onMouseLeave={() => onInspect(null)} />
           ))}
@@ -318,14 +327,14 @@ function PileViewer({ game, warden, tab, setTab, onClose, onInspect }: { game: G
 // ---------------------------------------------------------------- chronicle
 
 const TONE_CLASS: Readonly<Record<ChronicleEntry['tone'], string>> = {
-  system: 'text-[#8a7f6c]',
-  player: 'text-amber-100',
-  enemy: 'text-rose-200',
-  combat: 'text-orange-200',
-  radiance: 'text-yellow-200',
-  dial: 'text-violet-200',
-  death: 'text-rose-300',
-  victory: 'text-amber-300 font-bold',
+  system: 'text-[#8A7F6C]',
+  player: 'text-[#3B2A1E]',
+  enemy: 'text-[#8E5A7A]',
+  combat: 'text-[#C0532E]',
+  radiance: 'text-[#C2913A]',
+  dial: 'text-[#8E5A7A]',
+  death: 'text-[#9A2B1E]',
+  victory: 'text-[#C2913A] font-bold',
 };
 
 /** Rich two-line preview of the Warden's latest card (never truncates long names). */
@@ -340,45 +349,44 @@ function RevealCard({ cardId, onClick, onMouseEnter, onMouseLeave }: { cardId: s
       onMouseLeave={onMouseLeave}
       aria-label={`Inspect ${def.name}`}
       title={`${def.name} — ${def.abilityText}`}
-      className="group relative flex w-full flex-col overflow-hidden rounded-lg border text-left transition-colors hover:border-amber-300/70"
-      style={{ borderColor: def.rarity === 'mythic' ? '#c9a24b' : 'rgba(201,162,75,0.3)', background: `linear-gradient(180deg, ${meta.primary}30, #120f16 70%)` }}
+      className="group relative flex w-full flex-col overflow-hidden rounded-lg border text-left transition-colors hover:brightness-105"
+      style={{ borderColor: def.rarity === 'mythic' ? '#B88A44' : 'rgba(169,123,58,0.4)', background: `linear-gradient(180deg, ${meta.primary}22, #FBF8F1 70%)` }}
       data-testid="enemy-reveal-card"
     >
       <div className="relative h-[34px] w-full overflow-hidden [@media(max-height:780px)]:hidden">
-        <CardArtSvg card={def} className="h-full w-full opacity-80 transition-transform duration-300 group-hover:scale-105" />
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent to-[#120f16]" />
+        <CardArtSvg card={def} className="h-full w-full opacity-90 transition-transform duration-300 group-hover:scale-105" />
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent to-[#FBF8F1]" />
         <OrderEmblemSvg order={def.order} className="absolute top-1 right-1 h-5 w-5 drop-shadow" />
       </div>
       <div className="relative -mt-3 flex items-start gap-1.5 px-1.5 pb-1.5 [@media(max-height:780px)]:mt-0 [@media(max-height:780px)]:pt-1.5">
         <span
-          className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border font-display text-[11.5px] font-bold text-[#fff8e6]"
-          style={{ background: 'radial-gradient(circle at 35% 30%, #5eead4 0%, #0f766e 55%, #062a2a 100%)', borderColor: '#c9a24b', textShadow: '0 1px 2px rgba(0,0,0,0.8)' }}
+          className="agora-drachma flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full font-display text-[11.5px] font-bold text-[#3B2A1E]"
           title={`Loom cost ${def.cost}`}
         >
           {def.cost}
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-[3px]">
-          <span className="line-clamp-2 font-display text-[11.5px] leading-[1.2] font-bold break-words text-[#fbf3e0]">{def.name}</span>
+          <span className="line-clamp-2 font-display text-[11.5px] leading-[1.2] font-bold break-words text-[#3B2A1E]">{def.name}</span>
           {def.type === 'unit' ? (
             <span className="flex items-center gap-1.5 font-display text-[10.5px] font-bold">
-              <span className="inline-flex items-center gap-0.5 text-orange-300" title="Power">
+              <span className="inline-flex items-center gap-0.5 text-[#C0532E]" title="Power">
                 <SwordIcon className="h-3 w-3" />
                 {def.power ?? 0}
               </span>
-              <span className="inline-flex items-center gap-0.5 text-green-300" title="Vitality">
+              <span className="inline-flex items-center gap-0.5 text-[#52642B]" title="Vitality">
                 <HeartIcon className="h-3 w-3" />
                 {def.vitality ?? 0}
               </span>
               {(def.armor ?? 0) > 0 && (
-                <span className="inline-flex items-center gap-0.5 text-slate-200" title="Armor">
+                <span className="inline-flex items-center gap-0.5 text-[#735844]" title="Armor">
                   <ShieldIcon className="h-3 w-3" />
                   {def.armor}
                 </span>
               )}
-              <span className="ml-auto text-[9px] tracking-wider text-[#8a7f6c] uppercase">Unit</span>
+              <span className="ml-auto text-[9px] tracking-wider text-[#8A7F6C] uppercase">Unit</span>
             </span>
           ) : (
-            <span className="text-[9px] font-semibold tracking-wider text-sky-300/90 uppercase">Spell · {meta.name}</span>
+            <span className="text-[9px] font-semibold tracking-wider text-[#2E6E9E] uppercase">Spell · {meta.name}</span>
           )}
         </div>
       </div>
@@ -393,23 +401,23 @@ function Chronicle({ entries, grow }: { entries: ChronicleEntry[]; grow: boolean
     if (el) el.scrollTop = el.scrollHeight;
   }, [entries.length, grow]);
   return (
-    <div className={`panel-brass flex min-h-0 flex-col rounded-xl ${grow ? 'flex-1' : 'h-[132px] shrink-0'}`}>
-      <div className="flex items-center justify-between border-b border-[rgba(201,162,75,0.18)] px-2.5 py-1">
-        <span className="font-display text-[10.5px] font-bold tracking-widest text-amber-200/80 uppercase">Battle Chronicle</span>
-        <span className="text-[9px] text-[#6f6656]">{entries.length} entries</span>
+    <div className={`agora-panel flex min-h-0 flex-col rounded-xl ${grow ? 'flex-1' : 'h-[132px] shrink-0'}`}>
+      <div className="flex items-center justify-between border-b px-2.5 py-1" style={{ borderColor: 'rgba(169,123,58,0.25)' }}>
+        <span className="font-display text-[10.5px] font-bold tracking-widest text-[#C2913A] uppercase">Battle Chronicle</span>
+        <span className="text-[9px] text-[#8A7F6C]">{entries.length} entries</span>
       </div>
       <div ref={ref} className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1.5">
-        {entries.length === 0 && <p className="font-lore text-[13px] text-[#6f6656] italic">The Shrines wait in silence…</p>}
+        {entries.length === 0 && <p className="font-lore text-[13px] text-[#8A7F6C] italic">The Shrines wait in silence…</p>}
         {entries.map((e) =>
           e.tone === 'system' && e.text.startsWith('Turn ') ? (
-            <div key={e.id} className="mt-1.5 mb-0.5 flex items-center gap-1.5 text-[9.5px] font-bold tracking-wider text-[#a89d86] uppercase">
-              <span className="h-px flex-1 bg-[rgba(201,162,75,0.25)]" />
+            <div key={e.id} className="mt-1.5 mb-0.5 flex items-center gap-1.5 text-[9.5px] font-bold tracking-wider text-[#A97B3A] uppercase">
+              <span className="h-px flex-1" style={{ background: 'rgba(169,123,58,0.35)' }} />
               {e.text}
-              <span className="h-px flex-1 bg-[rgba(201,162,75,0.25)]" />
+              <span className="h-px flex-1" style={{ background: 'rgba(169,123,58,0.35)' }} />
             </div>
           ) : (
             <p key={e.id} className={`text-[11px] leading-snug ${TONE_CLASS[e.tone]}`}>
-              <span className="mr-1 text-[9px] text-[#6f6656]">T{e.turn}</span>
+              <span className="mr-1 text-[9px] text-[#8A7F6C]">T{e.turn}</span>
               {e.text}
             </p>
           ),
@@ -457,21 +465,22 @@ function CoachPanel({ tip, onDismiss, onDisable }: { tip: CoachTip; onDismiss: (
   return (
     <div
       key={tip.id}
-      className="relative shrink-0 animate-pop-in rounded-xl border border-amber-300/55 bg-gradient-to-b from-[#3a2a12] to-[#1b140c] p-2 shadow-[0_0_18px_-6px_rgba(252,211,77,0.6)]"
+      className="relative shrink-0 animate-pop-in rounded-xl border p-2"
+      style={{ borderColor: 'rgba(194,145,58,0.55)', background: 'linear-gradient(180deg, #FBF3E0, #F2EADA)', boxShadow: '0 0 16px -6px rgba(217,164,64,0.5)' }}
       role="note"
       aria-label={`Tip: ${tip.title}`}
       data-testid="coach-tip"
     >
       <div className="flex items-center gap-1.5">
-        <SparkIcon className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-        <span className="font-display text-[11.5px] font-bold tracking-wider text-amber-100">{tip.title}</span>
+        <SparkIcon className="h-3.5 w-3.5 shrink-0 text-[#C2913A]" />
+        <span className="font-display text-[11.5px] font-bold tracking-wider text-[#3B2A1E]">{tip.title}</span>
       </div>
-      <p className="mt-1 text-[11.5px] leading-snug text-[#f3ead8]">{tip.text}</p>
+      <p className="mt-1 text-[11.5px] leading-snug text-[#735844]">{tip.text}</p>
       <div className="mt-1.5 flex items-center justify-between gap-2">
-        <button type="button" onClick={onDisable} className="text-[10px] text-[#a89d86] underline-offset-2 hover:text-amber-100 hover:underline">
+        <button type="button" onClick={onDisable} className="text-[10px] text-[#8A7F6C] underline-offset-2 hover:text-[#3B2A1E] hover:underline">
           Turn off tips
         </button>
-        <button type="button" onClick={onDismiss} className="btn-brass rounded-full px-3 py-0.5 text-[11px] font-semibold">
+        <button type="button" onClick={onDismiss} className="agora-btn-bronze rounded-full px-3 py-0.5 text-[11px] font-semibold">
           Got it
         </button>
       </div>
@@ -484,7 +493,7 @@ function CoachPanel({ tip, onDismiss, onDisable }: { tip: CoachTip; onDismiss: (
 export function BattlefieldScreen({
   playerDeck,
   playerDeckName,
-  wardenId,
+ wardenId,
   mode,
   seed,
   modifiers,
@@ -530,7 +539,7 @@ export function BattlefieldScreen({
   const recordedRef = useRef(false);
   const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
-  // Clear every pending callout timer on unmount (rematch remounts the screen).
+  // Clear every pending callout / VFX timer on unmount (rematch remounts the screen).
   useEffect(() => {
     const timers = timersRef.current;
     return () => {
@@ -951,14 +960,13 @@ export function BattlefieldScreen({
     if (legal.some((a) => a.type === 'play_unit' || a.type === 'play_spell')) hints.push('playable cards');
     if (legal.some((a) => a.type === 'strike' || a.type === 'claim' || a.type === 'volley' || a.type === 'channel')) hints.push('ready units');
   }
-
   // ------------------------------------------------ render helpers
   const renderEnemySlot = (shrine: ShrineId, slot: SlotId) => {
     const u = foe.board[shrine][slot];
     if (!u) {
       return (
-        <div className="relative flex h-full w-full items-center justify-center rounded-lg border border-dashed border-rose-300/10 bg-black/15">
-          <span className="text-[9px] tracking-widest text-rose-200/20 uppercase">{SLOT_NAME[slot]}</span>
+        <div className="relative flex h-full w-full items-center justify-center rounded-lg border border-dashed" style={{ borderColor: 'rgba(46,110,158,0.25)', background: 'rgba(228,238,245,0.4)' }}>
+          <span className="text-[9px] tracking-widest text-[#2E6E9E]/40 uppercase">{SLOT_NAME[slot]}</span>
           {deathCallouts(FOE, shrine, slot).map((c, i) => (
             <CalloutTag key={c.id} callout={c} index={i} />
           ))}
@@ -994,10 +1002,10 @@ export function BattlefieldScreen({
           onClick={() => clickSlot(shrine, slot)}
           className={`relative flex h-full w-full items-center justify-center rounded-lg border border-dashed transition-all ${
             deploy
-              ? 'animate-target-pulse border-amber-300/90 bg-amber-400/15 text-amber-100 shadow-[0_0_16px_-2px_rgba(252,211,77,0.6)] hover:bg-amber-400/25'
+              ? 'animate-target-pulse border-[#C2913A] bg-[#F7E09E]/40 text-[#3B2A1E] shadow-[0_0_14px_-2px_rgba(217,164,64,0.6)] hover:bg-[#F7E09E]/60'
               : march
-                ? 'animate-target-pulse border-emerald-300/90 bg-emerald-400/15 text-emerald-100 shadow-[0_0_16px_-2px_rgba(52,211,153,0.6)] hover:bg-emerald-400/25'
-                : 'border-amber-200/10 bg-black/15 text-amber-100/20'
+                ? 'animate-target-pulse border-[#6B7A3A] bg-[#EAF0D8]/60 text-[#4A5624] shadow-[0_0_14px_-2px_rgba(107,122,58,0.6)] hover:bg-[#EAF0D8]/80'
+                : 'border-[#C9B896]/50 bg-[#EAE0CC]/40 text-[#8A7F6C]/60'
           }`}
         >
           <span className={`font-display tracking-widest uppercase ${active ? 'text-[11px] font-bold' : 'text-[9px]'}`}>
@@ -1027,6 +1035,7 @@ export function BattlefieldScreen({
   };
 
   const renderShrine = (shrine: ShrineId) => {
+    const shrineBg = getShrineArtAsset(shrine);
     const mine = getShrinePower(game, ME, shrine);
     const theirs = getShrinePower(game, FOE, shrine);
     const lead = mine > theirs ? 'me' : theirs > mine ? 'foe' : 'tie';
@@ -1039,38 +1048,43 @@ export function BattlefieldScreen({
     const activeName = projection?.player === ME ? 'You' : warden.name;
     const forecast: { text: string; cls: string; tip: string } =
       game.phase !== 'playing' || !projection
-        ? { text: 'Shrine', cls: 'text-[#8a7f6c]/70', tip: '' }
+        ? { text: 'Shrine', cls: 'text-[#8A7F6C]/70', tip: '' }
         : scoreNow > 0
           ? projection.player === ME
-            ? { text: `You score +${scoreNow} at turn end`, cls: 'text-amber-200', tip: `You have more Power here (${mine} vs ${theirs}). End your turn now and you score +${scoreNow} Radiance here.` }
-            : { text: `${warden.name} scores +${scoreNow}`, cls: 'text-rose-300', tip: `${warden.name} has more Power here (${theirs} vs ${mine}) and scores +${scoreNow} Radiance if its turn ends like this.` }
+            ? { text: `You score +${scoreNow} at turn end`, cls: 'text-[#C2913A]', tip: `You have more Power here (${mine} vs ${theirs}). End your turn now and you score +${scoreNow} Radiance here.` }
+            : { text: `${warden.name} scores +${scoreNow}`, cls: 'text-[#8E5A7A]', tip: `${warden.name} has more Power here (${theirs} vs ${mine}) and scores +${scoreNow} Radiance if its turn ends like this.` }
           : mine + theirs === 0
-            ? { text: 'Empty · no score', cls: 'text-[#8a7f6c]/80', tip: 'Nobody has Power here. The player with more Power when their turn ends scores this Shrine.' }
+            ? { text: 'Empty · no score', cls: 'text-[#8A7F6C]/80', tip: 'Nobody has Power here. The player with more Power when their turn ends scores this Shrine.' }
             : lead === 'tie'
-              ? { text: `Tied ${mine}–${theirs} · no score`, cls: 'text-slate-300/90', tip: 'Tied Power: nobody scores here. You need strictly more Power than your rival.' }
+              ? { text: `Tied ${mine}–${theirs} · no score`, cls: 'text-[#735844]', tip: 'Tied Power: nobody scores here. You need strictly more Power than your rival.' }
               : projection.player === ME
-                ? { text: `${warden.name} ahead by ${theirs - mine}`, cls: 'text-rose-300/90', tip: `You need more than ${theirs} Power here to score it at the end of your turn.` }
-                : { text: `You lead · ${activeName} can't score`, cls: 'text-emerald-300/90', tip: `You lead here (${mine} vs ${theirs}), so ${warden.name} won't score this Shrine unless it overtakes you this turn.` };
+                ? { text: `${warden.name} ahead by ${theirs - mine}`, cls: 'text-[#8E5A7A]/90', tip: `You need more than ${theirs} Power here to score it at the end of your turn.` }
+                : { text: `You lead · ${activeName} can't score`, cls: 'text-[#52642B]/90', tip: `You lead here (${mine} vs ${theirs}), so ${warden.name} won't score this Shrine unless it overtakes you this turn.` };
     return (
       <div
         key={shrine}
         {...fxAttr.shrine(shrine)}
-        className={`relative flex min-h-0 min-w-0 flex-col gap-1 overflow-visible rounded-xl border p-1.5 transition-shadow ${scored ? 'shadow-[0_0_24px_-4px_rgba(252,211,77,0.7)]' : ''}`}
-        style={{
-          borderColor: `${SHRINE_COLORS[shrine].accent}33`,
-          background: `linear-gradient(180deg, ${SHRINE_COLORS[shrine].deep}cc, rgba(12,10,15,0.85) 40%, ${SHRINE_COLORS[shrine].deep}aa)`,
-        }}
+        className={`agora-shrine-temple relative flex min-h-0 min-w-0 flex-col gap-1 overflow-visible rounded-xl p-1.5 transition-shadow ${scored ? 'shadow-[0_0_22px_-4px_rgba(217,164,64,0.7)]' : ''}`}
+        style={{ borderColor: `${SHRINE_COLORS[shrine].accent}55` }}
       >
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden rounded-xl" style={{ color: SHRINE_COLORS[shrine].accent }}>
-          <ShrineCrestSvg shrine={shrine} variant="watermark" className="h-3/5 w-3/5 opacity-[0.07]" />
-        </div>
+        {shrineBg ? (
+          <>
+            <img src={shrineBg} alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full rounded-xl object-cover opacity-55" />
+            {/* Soft center-preserving travertine veil keeps slot labels and UnitTile plaques readable. */}
+            <div className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-b from-[#FBF8F1]/20 via-[#FBF8F1]/45 to-[#FBF8F1]/25" aria-hidden="true" />
+          </>
+        ) : (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden rounded-xl" style={{ color: SHRINE_COLORS[shrine].accent }}>
+            <ShrineCrestSvg shrine={shrine} variant="watermark" className="h-3/5 w-3/5 opacity-[0.08]" />
+          </div>
+        )}
         {/* Header */}
-        <div className="relative flex h-[44px] shrink-0 flex-col justify-center gap-0.5 rounded-lg bg-black/35 px-1.5" {...fxAttr.shrineHead(shrine)}>
+        <div className="relative flex h-[44px] shrink-0 flex-col justify-center gap-0.5 rounded-lg px-1.5" style={{ background: 'linear-gradient(180deg, rgba(234,224,204,0.85), rgba(242,234,218,0.7))', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.6)' }} {...fxAttr.shrineHead(shrine)}>
           <div className="flex items-center gap-1.5">
             <span className="inline-flex h-6 w-6 shrink-0" {...fxAttr.shrineCrest(shrine)}>
               <ShrineCrestSvg shrine={shrine} className="h-6 w-6" />
             </span>
-            <span className="min-w-0 flex-1 truncate font-display text-[12px] font-bold tracking-wider text-[#fbf3e0]">{SHRINE_NAMES[shrine]}</span>
+            <span className="min-w-0 flex-1 truncate font-display text-[12px] font-bold tracking-wider text-[#3B2A1E]">{SHRINE_NAMES[shrine]}</span>
             <span
               className="shrink-0 cursor-help rounded-full border px-1.5 text-[9px] font-bold tracking-wider uppercase"
               style={{ color: blessing.color, borderColor: `${blessing.color}66`, background: `${blessing.color}1a` }}
@@ -1080,21 +1094,22 @@ export function BattlefieldScreen({
             </span>
           </div>
           <div className="flex items-center gap-1 text-[9.5px] font-bold" title={`Power at ${SHRINE_NAMES[shrine]}: ${warden.name} ${theirs} vs You ${mine}. Higher Power at end of turn scores 1 Radiance.`}>
-            <span className="w-4 text-right text-rose-200">{theirs}</span>
-            <div className="relative flex h-1.5 flex-1 overflow-hidden rounded-full bg-black/60">
-              <div className="h-full transition-all duration-500" style={{ width: `${(theirs / total) * 100}%`, background: lead === 'foe' ? '#f43f5e' : lead === 'tie' ? '#64748b' : '#9f1239' }} />
-              <div className="h-full flex-1 transition-all duration-500" style={{ background: mine + theirs === 0 ? '#334155' : lead === 'me' ? 'linear-gradient(90deg,#10b981,#fcd34d)' : lead === 'tie' ? '#94a3b8' : '#065f46' }} />
+            <span className="w-4 text-right text-[#8E5A7A]">{theirs}</span>
+            <div className="relative flex h-1.5 flex-1 overflow-hidden rounded-full" style={{ background: 'rgba(205,189,158,0.5)' }}>
+              <div className="h-full transition-all duration-500" style={{ width: `${(theirs / total) * 100}%`, background: lead === 'foe' ? '#8E5A7A' : lead === 'tie' ? '#8A7F6C' : '#B47EA0' }} />
+              <div className="h-full flex-1 transition-all duration-500" style={{ background: mine + theirs === 0 ? '#C9B896' : lead === 'me' ? 'linear-gradient(90deg,#C2913A,#D9A440)' : lead === 'tie' ? '#A97B3A' : '#8A7F6C' }} />
             </div>
-            <span className="w-4 text-amber-100">{mine}</span>
+            <span className="w-4 text-[#C2913A]">{mine}</span>
             {lead === 'me' && playerLeadsAll ? (
               <span
-                className="rounded-full border border-amber-100 bg-gradient-to-b from-amber-200 to-amber-500 px-1 text-[8.5px] text-amber-950 shadow-[0_0_10px_rgba(252,211,77,0.8)]"
+                className="rounded-full border px-1 text-[8.5px] shadow-[0_0_8px_rgba(217,164,64,0.7)]"
+                style={{ borderColor: '#F0D49A', background: 'linear-gradient(180deg,#F7E09E,#D9A440)', color: '#3B2A1E' }}
                 title="You lead at all three Shrines: ending your turn like this triggers a Triad Convergence bonus."
               >
                 {myProjection?.triad ? `TRIAD +${myProjection.total}!` : 'TRIAD!'}
               </span>
             ) : (
-              <span className={`w-[50px] shrink-0 text-[8px] tracking-wide whitespace-nowrap uppercase ${lead === 'me' ? 'text-emerald-300' : lead === 'foe' ? 'text-rose-300' : 'text-slate-400'}`}>
+              <span className={`w-[50px] shrink-0 text-[8px] tracking-wide whitespace-nowrap uppercase ${lead === 'me' ? 'text-[#C2913A]' : lead === 'foe' ? 'text-[#8E5A7A]' : 'text-[#8A7F6C]'}`}>
                 {lead === 'me' ? 'You lead' : lead === 'foe' ? (foeLeadsAll ? 'Foe Triad' : 'Foe leads') : 'Tied'}
               </span>
             )}
@@ -1107,7 +1122,8 @@ export function BattlefieldScreen({
           <button
             type="button"
             onClick={() => clickNexus(shrine)}
-            className="relative flex h-[20px] shrink-0 animate-target-pulse items-center justify-center gap-1.5 rounded-md border border-amber-300 bg-amber-500/25 text-[9px] font-bold tracking-[0.12em] text-amber-100 uppercase shadow-[0_0_14px_rgba(251,191,36,0.6)] transition-all"
+            className="relative flex h-[20px] shrink-0 animate-target-pulse items-center justify-center gap-1.5 rounded-md border text-[9px] font-bold tracking-[0.12em] uppercase transition-all"
+            style={{ borderColor: '#C2913A', background: 'rgba(247,224,158,0.5)', color: '#3B2A1E', boxShadow: '0 0 12px rgba(217,164,64,0.5)' }}
           >
             <span className="h-px flex-1" style={{ background: `linear-gradient(90deg, transparent, ${SHRINE_COLORS[shrine].accent}66)` }} />
             Target {SHRINE_NAMES[shrine]}
@@ -1132,8 +1148,8 @@ export function BattlefieldScreen({
 
   // ------------------------------------------------ action strip
   const renderActionStrip = (): ReactNode => {
-    if (game.phase === 'mulligan') return <span className="text-[12px] text-[#b5a890]">Choose which opening cards to keep…</span>;
-    if (game.phase === 'gameover') return <span className="font-display text-[13px] font-bold text-amber-200">{game.winner === ME ? 'Victory!' : 'Defeat.'} The match is over.</span>;
+    if (game.phase === 'mulligan') return <span className="text-[12px] text-[#735844]">Choose which opening cards to keep…</span>;
+    if (game.phase === 'gameover') return <span className="font-display text-[13px] font-bold text-[#C2913A]">{game.winner === ME ? 'Victory!' : 'Defeat.'} The match is over.</span>;
     if (!myTurn) {
       // Narrate the Warden's latest move this turn, so its play can be followed from the strip.
       let latest: ChronicleEntry | null = null;
@@ -1148,8 +1164,8 @@ export function BattlefieldScreen({
       const skipping = skipTurn === game.turnNumber;
       return (
         <>
-          <span className="flex min-w-0 items-center gap-2 text-[12px] text-rose-200/90" data-testid="ai-narration">
-            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-rose-400" />
+          <span className="flex min-w-0 items-center gap-2 text-[12px] text-[#8E5A7A]" data-testid="ai-narration">
+            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#8E5A7A]" />
             <span className="shrink-0 font-display font-bold">{warden.name}'s turn</span>
             {latest && (
               <span key={latest.id} className={`min-w-0 animate-fade-in truncate ${TONE_CLASS[latest.tone]}`} title={latest.text}>
@@ -1176,8 +1192,8 @@ export function BattlefieldScreen({
     if (selection.kind === 'kindle') {
       return (
         <>
-          <span className="text-[12px] text-orange-200">
-            <FlameIcon className="mr-1 h-3.5 w-3.5 text-orange-300" />
+          <span className="text-[12px] text-[#C0532E]">
+            <FlameIcon className="mr-1 h-3.5 w-3.5 text-[#C0532E]" />
             Kindle mode — click any card in your hand to Kindle it (+1 Loom, +1 Attunement, Echo).</span>
           {cancelBtn}
         </>
@@ -1186,7 +1202,7 @@ export function BattlefieldScreen({
     if (selection.kind === 'deployTarget' && selHandDef) {
       return (
         <>
-          <span className="text-[12px] text-amber-100">
+          <span className="text-[12px] text-[#3B2A1E]">
             Choose target for <span className="font-bold">{selHandDef.name}</span>'s Deploy at {SHRINE_NAMES[selection.shrine]} {SLOT_NAME[selection.slot]}.
           </span>
           {cancelBtn}
@@ -1212,16 +1228,16 @@ export function BattlefieldScreen({
       else guide = spellShrineTargets.size ? 'Click a glowing Shrine line to target that Shrine.' : 'Click a glowing unit to target it.';
       return (
         <>
-          <span className={`max-w-[640px] min-w-0 truncate text-[12px] ${blocked ? 'text-rose-200' : 'text-[#e9dfca]'}`} title={guide} data-testid="hand-guide">
-            <span className="font-display font-bold text-amber-100">{selHandDef.name}</span> — {guide}
+          <span className={`max-w-[640px] min-w-0 truncate text-[12px] ${blocked ? 'text-[#9A2B1E]' : 'text-[#3B2A1E]'}`} title={guide} data-testid="hand-guide">
+            <span className="font-display font-bold text-[#C2913A]">{selHandDef.name}</span> — {guide}
           </span>
           {untargetedSpell && (
-            <ActionButton tone="ember" onClick={() => dispatch(untargetedSpell)}>
+            <ActionButton tone="terracotta" onClick={() => dispatch(untargetedSpell)}>
               Cast Spell
             </ActionButton>
           )}
           {canKindleSel && (
-            <ActionButton tone="ember" onClick={() => dispatch({ type: 'kindle', cardInstanceId: selHand.instanceId })} title={`Kindle Echo: ${selHandDef.kindleText}`}>
+            <ActionButton tone="bronze" onClick={() => dispatch({ type: 'kindle', cardInstanceId: selHand.instanceId })} title={`Kindle Echo: ${selHandDef.kindleText}`}>
               <FlameIcon className="mr-1 h-3.5 w-3.5" />
               {handPlays.length ? 'Kindle instead (+1 Loom, Echo)' : 'Kindle it (+1 Loom, Echo)'}
             </ActionButton>
@@ -1236,13 +1252,13 @@ export function BattlefieldScreen({
       const strikeTarget = strikeAction ? findUnit(game, strikeAction.targetUnitId) : null;
       return (
         <>
-          <span className="max-w-[150px] truncate font-display text-[12px] font-bold text-amber-100">{def.name}</span>
+          <span className="max-w-[150px] truncate font-display text-[12px] font-bold text-[#3B2A1E]">{def.name}</span>
           {strikeAction && volleyActions.length > 0 ? (
-            <div className="flex overflow-hidden rounded-lg border border-white/15">
+            <div className="flex overflow-hidden rounded-lg border" style={{ borderColor: 'rgba(169,123,58,0.4)' }}>
               <button
                 type="button"
                 onClick={() => setSelection({ kind: 'unit', unitId: selUnit.instanceId, mode: 'strike' })}
-                className={`px-2.5 py-1 text-[11.5px] font-semibold ${unitMode === 'strike' ? 'bg-rose-600 text-white' : 'bg-black/40 text-rose-200 hover:bg-black/60'}`}
+                className={`px-2.5 py-1 text-[11.5px] font-semibold ${unitMode === 'strike' ? 'bg-[#C0532E] text-[#FFF6EA]' : 'bg-[#FBF8F1] text-[#C0532E] hover:bg-[#F2EADA]'}`}
               >
                 <SwordIcon className="mr-1 h-3.5 w-3.5" />
                 Strike
@@ -1250,44 +1266,44 @@ export function BattlefieldScreen({
               <button
                 type="button"
                 onClick={() => setSelection({ kind: 'unit', unitId: selUnit.instanceId, mode: 'volley' })}
-                className={`px-2.5 py-1 text-[11.5px] font-semibold ${unitMode === 'volley' ? 'bg-cyan-600 text-white' : 'bg-black/40 text-cyan-200 hover:bg-black/60'}`}
+                className={`px-2.5 py-1 text-[11.5px] font-semibold ${unitMode === 'volley' ? 'bg-[#2E6E9E] text-[#FFF6EA]' : 'bg-[#FBF8F1] text-[#2E6E9E] hover:bg-[#E4EEF5]'}`}
               >
                 <BowIcon className="mr-1 h-3.5 w-3.5" />
                 Volley
               </button>
             </div>
           ) : strikeAction && strikeTarget ? (
-            <ActionButton tone="crimson" onClick={() => dispatch(strikeAction)} title={previewStrike(game, selUnit, strikeTarget).text}>
+            <ActionButton tone="terracotta" onClick={() => dispatch(strikeAction)} title={previewStrike(game, selUnit, strikeTarget).text}>
               <SwordIcon className="mr-1 h-3.5 w-3.5" />
               Strike {getCard(strikeTarget.cardId).name}
             </ActionButton>
           ) : volleyActions.length > 0 ? (
-            <span className="text-[11px] text-cyan-200">
+            <span className="text-[11px] text-[#2E6E9E]">
               <BowIcon className="mr-1 h-3.5 w-3.5" />
               Volley: click a glowing enemy
             </span>
           ) : null}
           {claimAction && (
-            <ActionButton tone="ember" onClick={() => dispatch(claimAction)} title="Claim this unguarded Shrine for Radiance">
+            <ActionButton tone="bronze" onClick={() => dispatch(claimAction)} title="Claim this unguarded Shrine for Radiance">
               <SparkIcon className="mr-1 h-3.5 w-3.5" />
               Claim (+{claimValue} Rad)
             </ActionButton>
           )}
           {channelAction && (
-            <ActionButton tone="cyan" onClick={() => dispatch(channelAction)} title={channelDescription(game, selUnit)}>
+            <ActionButton tone="azure" onClick={() => dispatch(channelAction)} title={channelDescription(game, selUnit)}>
               Channel: {channelDescription(game, selUnit)}
             </ActionButton>
           )}
-          {marchActions.length > 0 && <span className="text-[11px] text-emerald-300">March: click a green slot</span>}
+          {marchActions.length > 0 && <span className="text-[11px] text-[#52642B]">March: click a green slot</span>}
           {cancelBtn}
         </>
       );
     }
     if (wardenRecap) {
       return (
-        <span key={wardenRecap.id} className="flex min-w-0 animate-fade-in items-center gap-2 text-[12px] text-rose-200/90" data-testid="ai-recap">
+        <span key={wardenRecap.id} className="flex min-w-0 animate-fade-in items-center gap-2 text-[12px] text-[#8E5A7A]" data-testid="ai-recap">
           <span className="shrink-0 font-display font-bold">{warden.name}'s turn ends</span>
-          <span className="min-w-0 truncate text-violet-100/90" title={wardenRecap.text}>
+          <span className="min-w-0 truncate text-[#735844]" title={wardenRecap.text}>
             — {wardenRecap.text}
           </span>
         </span>
@@ -1299,33 +1315,34 @@ export function BattlefieldScreen({
     if (!me.hasKindledThisTurn && me.hand.length > 0) options.push('Kindle one card for +1 Loom');
     const score = myProjection && myProjection.total > 0 ? `+${myProjection.total} Radiance` : null;
     return options.length ? (
-      <span className="text-[12px] text-[#b5a890]" data-testid="turn-guide">
+      <span className="text-[12px] text-[#735844]" data-testid="turn-guide">
         You can {options.length > 1 ? `${options.slice(0, -1).join(', ')} or ${options[options.length - 1]}` : options[0]}.
-        {score && <span className="text-amber-200/90"> Ending the turn now scores {score}.</span>}
+        {score && <span className="text-[#C2913A]"> Ending the turn now scores {score}.</span>}
       </span>
     ) : (
-      <span className="text-[12px] text-amber-100" data-testid="turn-guide">
-        Nothing left to do this turn — {score ? <>End Turn to score <span className="font-bold text-amber-200">{score}</span>.</> : 'End Turn (no Shrine would score right now).'}
+      <span className="text-[12px] text-[#3B2A1E]" data-testid="turn-guide">
+        Nothing left to do this turn — {score ? <>End Turn to score <span className="font-bold text-[#C2913A]">{score}</span>.</> : 'End Turn (no Shrine would score right now).'}
       </span>
     );
   };
-
   // ------------------------------------------------ hand
   const handCount = me.hand.length;
   const overlap = handCount > 5 ? -Math.min(64, (handCount - 5) * 16) : 6;
+  const fan = handCount >= 3;
 
   const tier = TIER_META[warden.tier];
+  const battleFloor = resolveSunstoneAsset(SUNSTONE_WORLD_ART.battleFloor);
 
   return (
-    <div className="relative flex h-screen w-full flex-col overflow-hidden text-[#f3ead8] select-none" data-fx-mode={animMode}>
+    <div className="relative flex h-screen w-full flex-col overflow-hidden text-[#3B2A1E] select-none" data-fx-mode={animMode}>
       <FxOverlay />
       {/* ============================ Enemy HUD */}
-      <header className="relative z-20 flex h-[52px] shrink-0 items-center gap-3 border-b border-[rgba(201,162,75,0.25)] bg-gradient-to-b from-[#1d1018] to-[#120d13] px-3">
-        <div className={`h-10 w-10 shrink-0 overflow-hidden rounded-full border-2 ${!myTurn && game.phase === 'playing' ? 'border-rose-400 shadow-[0_0_14px_rgba(244,63,94,0.7)]' : 'border-rose-300/30'}`} {...fxAttr.origin(FOE)}>
+      <header className="agora-panel relative z-20 flex h-[52px] shrink-0 items-center gap-3 px-3">
+        <div className={`h-10 w-10 shrink-0 overflow-hidden rounded-full border-2 ${!myTurn && game.phase === 'playing' ? 'border-[#8E5A7A] shadow-[0_0_12px_rgba(142,90,122,0.6)]' : 'border-[#C9B896]'}`} {...fxAttr.origin(FOE)}>
           <WardenPortraitSvg warden={warden.id} className="h-full w-full" />
         </div>
         <div className="flex min-w-0 flex-col leading-tight">
-          <span className="truncate font-display text-[13px] font-bold text-[#fbf3e0]">{warden.name}</span>
+          <span className="truncate font-display text-[13px] font-bold text-[#3B2A1E]">{warden.name}</span>
           <span className="w-fit rounded-full border px-1.5 text-[9px] font-bold tracking-wider uppercase" style={{ color: tier.color, background: tier.bg, borderColor: `${tier.color}55` }}>
             {tier.label}
           </span>
@@ -1342,7 +1359,7 @@ export function BattlefieldScreen({
         {trial && (
           <span
             className={`shrink-0 rounded-full border px-2 py-0.5 font-display text-[10.5px] font-bold tracking-wider uppercase ${
-              trial.ascendant ? 'border-rose-300/60 bg-rose-900/40 text-rose-100' : 'border-amber-300/50 bg-amber-500/10 text-amber-100'
+              trial.ascendant ? 'border-[#8E5A7A]/60 bg-[#D7B8CE]/40 text-[#623953]' : 'border-[#C2913A]/50 bg-[#F7E09E]/30 text-[#7E5A26]'
             }`}
             title={[`Sanctum Trial — ${trial.label}`, ...(trial.ascendant ? ['Ascendant: the Warden starts with 3 Radiance and an extra opening card.'] : []), ...trial.relicSummary].join('\n')}
             data-testid="battle-trial-chip"
@@ -1368,12 +1385,12 @@ export function BattlefieldScreen({
             ?
           </IconButton>
           {confirmLeave && !trial ? (
-            <span className="flex items-center gap-1 rounded-full border border-rose-300/50 bg-rose-900/40 py-0.5 pr-1 pl-2 text-[11px]">
+            <span className="flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-2 text-[11px]" style={{ borderColor: 'rgba(154,43,30,0.5)', background: 'rgba(154,43,30,0.08)' }}>
               Leave match?
-              <button type="button" onClick={onExit} className="rounded-full bg-rose-600 px-2 py-0.5 font-bold text-white hover:bg-rose-500">
+              <button type="button" onClick={onExit} className="rounded-full bg-[#9A2B1E] px-2 py-0.5 font-bold text-[#FFF6EA] hover:bg-[#B23A2C]">
                 Yes
               </button>
-              <button type="button" onClick={() => setConfirmLeave(false)} className="rounded-full bg-black/40 px-2 py-0.5 hover:bg-black/60">
+              <button type="button" onClick={() => setConfirmLeave(false)} className="agora-btn-marble rounded-full px-2 py-0.5">
                 No
               </button>
             </span>
@@ -1386,45 +1403,50 @@ export function BattlefieldScreen({
       </header>
 
       {/* ============================ Arena */}
-      <main className="relative flex min-h-0 flex-1 gap-2.5 px-3 py-2">
+      <main
+        className="agora-mosaic-floor relative flex min-h-0 flex-1 gap-2.5 px-3 py-2"
+        style={battleFloor ? { backgroundImage: `url(${battleFloor})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
+      >
+        {/* Phase-reactive daylight veil (non-interactive, always light) */}
+        <div className="pointer-events-none absolute inset-0 z-0 transition-[background] duration-1000" style={{ background: DAYLIGHT[game.dial] }} aria-hidden />
         {/* Left rail */}
-        <aside className="flex w-[188px] shrink-0 flex-col gap-2">
-          <div className="panel-brass shrink-0 rounded-xl px-2 pt-2 pb-1.5" {...fxAttr.dial()}>
+        <aside className="relative z-10 flex w-[188px] shrink-0 flex-col gap-2">
+          <div className="agora-panel shrink-0 rounded-xl px-2 pt-2 pb-1.5" {...fxAttr.dial()}>
             <SundialWidget dial={game.dial} roundNumber={Math.max(1, game.roundNumber)} turnNumber={Math.max(1, game.turnNumber)} />
           </div>
           <div
             className={`shrink-0 rounded-xl border px-2 py-1.5 text-center font-display text-[13px] font-bold tracking-widest uppercase transition-all ${
               myTurn
-                ? 'border-amber-300/70 bg-gradient-to-b from-amber-500/25 to-amber-700/10 text-amber-100 shadow-[0_0_18px_-4px_rgba(252,211,77,0.7)]'
+                ? 'border-[#C2913A] bg-[#FBF8F1]/95 text-[#3B2A1E] shadow-[0_2px_10px_-2px_rgba(217,164,64,0.55)]'
                 : game.phase === 'playing'
-                  ? 'border-rose-400/50 bg-rose-900/25 text-rose-200'
-                  : 'border-white/10 bg-black/30 text-[#b5a890]'
+                  ? 'border-[#8E5A7A] bg-[#F3F8FC]/95 text-[#623953] shadow-[0_2px_10px_-2px_rgba(142,90,122,0.5)]'
+                  : 'border-[#C9B896] bg-[#F2EADA]/95 text-[#735844] shadow-[0_2px_8px_-3px_rgba(59,42,30,0.35)]'
             }`}
           >
             {game.phase === 'mulligan' ? 'Mulligan' : game.phase === 'gameover' ? 'Match Over' : myTurn ? 'Your Turn' : 'Warden Acting…'}
           </div>
           <div className="panel-brass flex min-h-0 shrink flex-col gap-1 overflow-hidden rounded-xl p-2 [@media(max-height:780px)]:gap-0.5 [@media(max-height:780px)]:py-1.5">
-            <span className="font-display text-[9.5px] font-bold tracking-widest text-rose-200/80 uppercase">Enemy Reveal</span>
+            <span className="font-display text-[9.5px] font-bold tracking-widest text-[#8E5A7A] uppercase">Enemy Reveal</span>
             {reveal ? (
               <div key={reveal.id} className="flex animate-pop-in flex-col gap-1">
-                <span className="flex items-center gap-1 text-[10px] text-[#b5a890]">
-                  {reveal.action === 'kindled' ? <FlameIcon className="h-3 w-3 text-orange-300" /> : <PlayIcon className="h-2.5 w-2.5 text-rose-200" />}
+                <span className="flex items-center gap-1 text-[10px] text-[#735844]">
+                  {reveal.action === 'kindled' ? <FlameIcon className="h-3 w-3 text-[#C0532E]" /> : <PlayIcon className="h-2.5 w-2.5 text-[#8E5A7A]" />}
                   {reveal.action === 'kindled' ? 'Kindled' : 'Played'} · Turn {reveal.turn}
                 </span>
                 <RevealCard cardId={reveal.cardId} {...hoverHandlers({ kind: 'card', cardId: reveal.cardId })} onClick={() => setPinned({ kind: 'card', cardId: reveal.cardId })} />
               </div>
             ) : (
-              <span className="font-lore text-[12px] text-[#6f6656] italic">No cards revealed yet.</span>
+              <span className="font-lore text-[12px] text-[#8A7F6C] italic">No cards revealed yet.</span>
             )}
           </div>
-          <button type="button" onClick={() => setPileTab('foeKindle')} className="btn-brass inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold [@media(max-height:780px)]:hidden">
+          <button type="button" onClick={() => setPileTab('foeKindle')} className="agora-btn-marble inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold [@media(max-height:780px)]:hidden">
             <SearchIcon className="h-3.5 w-3.5" />
             Kindle / Discard Peek
           </button>
         </aside>
 
         {/* Board */}
-        <section className="relative grid min-w-0 flex-1 grid-cols-3 gap-2.5" {...fxAttr.board()}>
+        <section className="relative z-10 grid min-w-0 flex-1 grid-cols-3 gap-2.5" {...fxAttr.board()}>
           <AmbientBoard dial={game.dial} mode={animMode} />
           {SHRINES.map(renderShrine)}
           {banners.map((banner) => (
@@ -1434,8 +1456,8 @@ export function BattlefieldScreen({
               className="animate-banner pointer-events-none absolute top-1/2 left-1/2 z-30 rounded-2xl border-2 px-8 py-3 text-center shadow-2xl backdrop-blur-sm"
               style={{
                 ...(banner.kind === 'dial'
-                  ? { borderColor: DIAL_COLOR[banner.to], background: 'rgba(15,12,20,0.88)', boxShadow: `0 0 40px ${DIAL_COLOR[banner.to]}66` }
-                  : { borderColor: '#fde68a', background: 'rgba(40,26,6,0.9)', boxShadow: '0 0 50px rgba(252,211,77,0.6)' }),
+                  ? { borderColor: DIAL_COLOR[banner.to], background: 'rgba(251,248,241,0.92)', boxShadow: `0 0 36px ${DIAL_COLOR[banner.to]}55` }
+                  : { borderColor: '#C2913A', background: 'rgba(251,243,224,0.94)', boxShadow: '0 0 44px rgba(217,164,64,0.5)' }),
                 ...(banner.kind === 'dial' && triadBanner && triadBanner.id < banner.id ? { animationDelay: `${BANNER_QUEUE_MS}ms` } : null),
               }}
             >
@@ -1443,7 +1465,7 @@ export function BattlefieldScreen({
                 <div className="flex items-center gap-3">
                   <DialPhaseIconSvg phase={banner.to} className="h-9 w-9" />
                   <div className="text-left">
-                    <div className="text-[10px] font-bold tracking-[0.3em] text-[#b5a890] uppercase">The Sundial turns</div>
+                    <div className="text-[10px] font-bold tracking-[0.3em] text-[#735844] uppercase">The Sundial turns</div>
                     <div className="font-display text-2xl font-bold tracking-widest uppercase" style={{ color: DIAL_COLOR[banner.to] }}>
                       {DIAL_LABEL[banner.to]}
                     </div>
@@ -1452,7 +1474,7 @@ export function BattlefieldScreen({
               ) : (
                 <div>
                   <div className="font-display text-2xl font-bold tracking-widest text-gilded uppercase">Triad Convergence</div>
-                  <div className="text-[12px] text-amber-100">{banner.player === ME ? 'You hold' : `${warden.name} holds`} all three Shrines!</div>
+                  <div className="text-[12px] text-[#3B2A1E]">{banner.player === ME ? 'You hold' : `${warden.name} holds`} all three Shrines!</div>
                 </div>
               )}
             </div>
@@ -1460,7 +1482,7 @@ export function BattlefieldScreen({
         </section>
 
         {/* Right rail */}
-        <aside className="flex w-[248px] shrink-0 flex-col gap-2">
+        <aside className="relative z-10 flex w-[248px] shrink-0 flex-col gap-2">
           {coachTip && (
             <CoachPanel
               tip={coachTip}
@@ -1469,39 +1491,39 @@ export function BattlefieldScreen({
             />
           )}
           {inspectDef && (
-            <div className="panel-brass flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto rounded-xl p-2">
+            <div className="panel-brass flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto rounded-xl p-2 [@media(max-height:780px)]:gap-1 [@media(max-height:780px)]:p-1.5">
               {inspectUnit && (
                 <div className="flex flex-wrap items-center gap-1 text-[10px]">
-                  <span className={`rounded px-1.5 font-bold ${inspectUnit.owner === ME ? 'bg-amber-500/20 text-amber-100' : 'bg-rose-500/20 text-rose-100'}`}>
+                  <span className={`rounded px-1.5 font-bold ${inspectUnit.owner === ME ? 'bg-[#F7E09E]/60 text-[#3B2A1E]' : 'bg-[#D7B8CE]/50 text-[#623953]'}`}>
                     {inspectUnit.owner === ME ? 'Yours' : warden.name}
                   </span>
-                  <span className="inline-flex items-center gap-0.5 rounded bg-orange-500/20 px-1.5 text-orange-100" title="Power">
+                  <span className="inline-flex items-center gap-0.5 rounded bg-[#C0532E]/15 px-1.5 text-[#C0532E]" title="Power">
                     <SwordIcon className="h-3 w-3" />
                     {getEffectivePower(inspectUnit)}
                   </span>
-                  <span title="Vitality" className={`inline-flex items-center rounded px-1.5 ${inspectUnit.vitality < getEffectiveMaxVitality(inspectUnit) ? 'bg-rose-500/25 text-rose-100' : 'bg-emerald-500/20 text-emerald-100'}`}>
+                  <span title="Vitality" className={`inline-flex items-center rounded px-1.5 ${inspectUnit.vitality < getEffectiveMaxVitality(inspectUnit) ? 'bg-[#9A2B1E]/15 text-[#9A2B1E]' : 'bg-[#52642B]/15 text-[#52642B]'}`}>
                     <HeartIcon className="mr-0.5 h-3 w-3" />
                     {inspectUnit.vitality}/{getEffectiveMaxVitality(inspectUnit)}
                   </span>
                   {getEffectiveArmor(inspectUnit) > 0 && (
-                    <span className="inline-flex items-center gap-0.5 rounded bg-slate-500/30 px-1.5 text-slate-100" title="Armor">
+                    <span className="inline-flex items-center gap-0.5 rounded bg-[#A97B3A]/20 px-1.5 text-[#7E5A26]" title="Armor">
                       <ShieldIcon className="h-3 w-3" />
                       {getEffectiveArmor(inspectUnit)}
                     </span>
                   )}
-                  {hasKeyword(inspectUnit, 'aegis') && <span className="rounded bg-sky-500/25 px-1.5 text-sky-100">Aegis</span>}
-                  {inspectUnit.frozen > 0 && <span className="rounded bg-cyan-400/25 px-1.5 text-cyan-100">Frozen</span>}
+                  {hasKeyword(inspectUnit, 'aegis') && <span className="rounded bg-[#C2913A]/20 px-1.5 text-[#7E5A26]">Aegis</span>}
+                  {inspectUnit.frozen > 0 && <span className="rounded bg-[#A8D5EE]/40 px-1.5 text-[#1E4E75]">Frozen</span>}
                   {inspectUnit.owner === game.activePlayer && (
-                    <span className="rounded bg-black/40 px-1.5 text-[#e9dfca]">
+                    <span className="rounded bg-[#EAE0CC]/70 px-1.5 text-[#735844]">
                       {isUnitReady(inspectUnit) ? 'Ready' : inspectUnit.summonedThisTurn && !hasKeyword(inspectUnit, 'swift') ? 'Resting' : 'Exhausted'}
                     </span>
                   )}
-                  <span className="text-[#8a7f6c]">
+                  <span className="text-[#8A7F6C]">
                     {SHRINE_NAMES[inspectUnit.shrine]} · {SLOT_NAME[inspectUnit.slot]}
                   </span>
                 </div>
               )}
-              <div className="flex justify-center" data-testid="battle-inspector">
+              <div className="flex min-h-0 shrink justify-center" data-testid="battle-inspector">
                 <CardView
                   card={inspectDef}
                   size="inspector"
@@ -1518,14 +1540,14 @@ export function BattlefieldScreen({
       </main>
 
       {/* ============================ Action strip */}
-      <div className="relative z-20 flex h-[38px] shrink-0 items-center justify-center gap-2 overflow-hidden border-t border-[rgba(201,162,75,0.15)] bg-black/40 px-4">
-        {notice ? <span className="text-[12px] font-semibold text-rose-300">{notice}</span> : renderActionStrip()}
+      <div className="relative z-20 flex h-[38px] shrink-0 items-center justify-center gap-2 overflow-hidden border-t px-4" style={{ borderColor: 'rgba(169,123,58,0.25)', background: 'linear-gradient(180deg, rgba(246,240,228,0.9), rgba(234,224,204,0.85))' }}>
+        {notice ? <span className="text-[12px] font-semibold text-[#9A2B1E]">{notice}</span> : renderActionStrip()}
       </div>
 
       {/* ============================ Player dock */}
-      <footer className="relative z-30 flex shrink-0 flex-col border-t border-[rgba(201,162,75,0.3)] bg-gradient-to-b from-[#16121b] to-[#0d0b10]">
+      <footer className="agora-panel relative z-30 flex shrink-0 flex-col">
         <div className="relative z-10 flex h-[44px] items-center gap-3 px-3" data-testid="player-status-bar">
-          <div className={`h-9 w-9 shrink-0 overflow-hidden rounded-full border-2 ${myTurn ? 'border-amber-300 shadow-[0_0_12px_rgba(252,211,77,0.7)]' : 'border-amber-200/30'}`} {...fxAttr.origin(ME)}>
+          <div className={`h-9 w-9 shrink-0 overflow-hidden rounded-full border-2 ${myTurn ? 'border-[#C2913A] shadow-[0_0_10px_rgba(217,164,64,0.6)]' : 'border-[#C9B896]'}`} {...fxAttr.origin(ME)}>
             <WardenPortraitSvg warden="player" className="h-full w-full" />
           </div>
           <RadianceBar value={me.radiance} seat={ME} tone="player" callouts={animMode === 'full' ? [] : callouts.filter((c) => c.kind === 'radiance' && c.player === ME)} />
@@ -1537,10 +1559,10 @@ export function BattlefieldScreen({
             onClick={() => setSelection((s) => (s.kind === 'kindle' ? { kind: 'none' } : { kind: 'kindle' }))}
             className={`rounded-full border px-3 py-1 font-display text-[11.5px] font-bold tracking-wider transition-all disabled:cursor-not-allowed ${
               selection.kind === 'kindle'
-                ? 'border-orange-200 bg-gradient-to-b from-orange-400 to-orange-700 text-white shadow-[0_0_18px_rgba(249,115,22,0.8)]'
+                ? 'border-[#F0D49A] bg-gradient-to-b from-[#D66A43] to-[#8A3618] text-[#FFF6EA] shadow-[0_0_16px_rgba(192,83,46,0.7)]'
                 : myTurn && !me.hasKindledThisTurn
-                  ? 'animate-ember-pulse border-orange-300/80 bg-orange-500/20 text-orange-100 hover:bg-orange-500/35'
-                  : 'border-white/10 bg-black/30 text-[#6f6656]'
+                  ? 'animate-ember-pulse border-[#C0532E]/70 bg-[#C0532E]/15 text-[#C0532E] hover:bg-[#C0532E]/25'
+                  : 'border-[#C9B896]/60 bg-[#EAE0CC]/50 text-[#8A7F6C]'
             }`}
             title="Kindle a card from hand: +1 max Loom, +1 Attunement in its Order, and trigger its Kindle Echo. Once per turn."
           >
@@ -1555,12 +1577,12 @@ export function BattlefieldScreen({
           <div className="flex-1" />
           {myProjection && (
             <span
-              className={`shrink-0 rounded-lg border px-2 py-0.5 text-right leading-tight ${myProjection.total > 0 ? 'border-amber-300/50 bg-amber-500/10' : 'border-white/10 bg-black/30'}`}
+              className={`shrink-0 rounded-lg border px-2 py-0.5 text-right leading-tight ${myProjection.total > 0 ? 'border-[#C2913A]/50 bg-[#F7E09E]/30' : 'border-[#C9B896]/50 bg-[#EAE0CC]/50'}`}
               title={myProjection.total > 0 ? `Ending your turn now scores: ${projectionBreakdown(myProjection)}.` : 'You lead at no Shrine, so ending your turn now scores nothing.'}
               data-testid="end-turn-forecast"
             >
-              <span className="block text-[8.5px] tracking-wider text-[#a89d86] uppercase">End turn now</span>
-              <span className={`block font-display text-[12.5px] font-bold ${myProjection.wins ? 'text-amber-200' : myProjection.total > 0 ? 'text-amber-100' : 'text-[#8a7f6c]'}`}>
+              <span className="block text-[8.5px] tracking-wider text-[#8A7F6C] uppercase">End turn now</span>
+              <span className={`block font-display text-[12.5px] font-bold ${myProjection.wins ? 'text-[#C2913A]' : myProjection.total > 0 ? 'text-[#3B2A1E]' : 'text-[#8A7F6C]'}`}>
                 {myProjection.wins ? `+${myProjection.total} · Victory!` : myProjection.total > 0 ? `+${myProjection.total} Radiance` : 'No score'}
               </span>
             </span>
@@ -1569,19 +1591,22 @@ export function BattlefieldScreen({
             type="button"
             disabled={!myTurn}
             onClick={() => dispatch({ type: 'end_turn' })}
-            className="btn-ember relative rounded-xl px-6 py-1.5 font-display text-[14px] font-bold tracking-[0.16em] uppercase"
+            className={`agora-btn-endturn relative rounded-xl px-6 py-1.5 text-[14px] font-bold tracking-[0.16em] uppercase ${hints.length > 0 && myTurn ? 'shadow-[0_0_18px_-2px_rgba(217,164,64,0.7)]' : ''}`}
             title={hints.length ? `You still have: ${hints.join(', ')}` : 'End your turn'}
           >
             End Turn
-            {hints.length > 0 && <span className="absolute -top-1 -right-1 h-3 w-3 animate-pulse rounded-full border border-amber-100 bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.9)]" />}
+            {hints.length > 0 && <span className="absolute -top-1 -right-1 h-3 w-3 animate-pulse rounded-full border border-[#F0D49A] bg-[#D9A440] shadow-[0_0_8px_rgba(217,164,64,0.9)]" />}
           </button>
         </div>
-        {/* Hand dock: 12px of headroom above the 172px cards absorbs the hover/select lift (8px + 4px), so a lifted card never covers the status bar. */}
-        <div className="flex h-[188px] items-end justify-center px-3 pt-3 pb-1" data-testid="hand-dock">
+        {/* Hand dock: 16px of headroom above the 172px cards absorbs the hover/select lift (8px + 4px) plus fan arch, so a lifted card never covers the status bar. */}
+        <div className="flex h-[192px] items-end justify-center px-3 pt-4 pb-1" data-testid="hand-dock">
           {me.hand.map((c, i) => {
             const def = getCard(c.cardId);
             const playable = myTurn && legal.some((a) => (a.type === 'play_unit' || a.type === 'play_spell') && a.cardInstanceId === c.instanceId);
             const selected = (selection.kind === 'hand' || selection.kind === 'deployTarget') && selection.instanceId === c.instanceId;
+            const mid = (handCount - 1) / 2;
+            const tilt = fan ? (i - mid) * 1.4 : 0;
+            const arch = fan ? Math.abs(i - mid) * 1.1 : 0;
             return (
               <div
                 key={c.instanceId}
@@ -1589,7 +1614,8 @@ export function BattlefieldScreen({
                 className={`relative transition-transform duration-150 hover:z-30 hover:-translate-y-2 ${selected ? 'z-20 -translate-y-2' : ''}`}
                 style={{ marginLeft: i === 0 ? 0 : overlap, zIndex: selected ? 25 : undefined }}
               >
-                <CardView
+                <div style={{ transform: `rotate(${tilt}deg) translateY(${arch}px)` }}>
+                  <CardView
                     card={def}
                     size="hand"
                     effectiveCost={getCardCost(game, c.cardId, c.instanceId)}
@@ -1598,13 +1624,15 @@ export function BattlefieldScreen({
                     playable={playable && selection.kind !== 'kindle'}
                     selected={selected}
                     kindleHighlight={selection.kind === 'kindle'}
+                    className={selected ? 'card-selected' : selection.kind === 'kindle' ? 'card-kindle' : playable ? 'card-playable' : ''}
                     onClick={() => clickHandCard(c)}
                     {...hoverHandlers({ kind: 'hand', instanceId: c.instanceId })}
                   />
+                </div>
               </div>
             );
           })}
-          {me.hand.length === 0 && <span className="pb-12 font-lore text-[14px] text-[#6f6656] italic">Your hand is empty.</span>}
+          {me.hand.length === 0 && <span className="pb-12 font-lore text-[14px] text-[#8A7F6C] italic">Your hand is empty.</span>}
         </div>
       </footer>
 
@@ -1621,7 +1649,8 @@ export function BattlefieldScreen({
       )}
       {confirmLeave && trial && game.phase !== 'gameover' && (
         <div
-          className="fixed inset-0 z-[70] flex animate-fade-in items-center justify-center bg-black/70 p-4 backdrop-blur-[3px]"
+          className="fixed inset-0 z-[70] flex animate-fade-in items-center justify-center p-4 backdrop-blur-[3px]"
+          style={{ background: 'rgba(59, 42, 30, 0.45)' }}
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="forfeit-title"
@@ -1630,22 +1659,22 @@ export function BattlefieldScreen({
           onClick={() => setConfirmLeave(false)}
         >
           <div
-            className="panel-brass flex w-full max-w-[460px] animate-pop-in flex-col items-center gap-3 rounded-2xl px-6 py-5 text-center shadow-[0_0_60px_-12px_rgba(244,63,94,0.5)]"
+            className="agora-panel flex w-full max-w-[460px] animate-pop-in flex-col items-center gap-3 rounded-2xl px-6 py-5 text-center"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 id="forfeit-title" className="font-display text-xl font-bold tracking-[0.14em] text-rose-200 uppercase">
+            <h2 id="forfeit-title" className="font-display text-xl font-bold tracking-[0.14em] text-[#9A2B1E] uppercase">
               Leaving forfeits this bout
             </h2>
-            <p id="forfeit-desc" className="font-lore text-[16px] leading-snug text-[#e9dfca] italic">
+            <p id="forfeit-desc" className="font-lore text-[16px] leading-snug text-[#735844] italic">
               Sanctum Trial · {trial.label}. {trial.forfeitNote}
             </p>
-            <p className="text-[12px] text-[#8a7f6c]">Reloading or closing the tab mid-bout counts as a forfeit too.</p>
+            <p className="text-[12px] text-[#8A7F6C]">Reloading or closing the tab mid-bout counts as a forfeit too.</p>
             <div className="mt-1 flex flex-wrap justify-center gap-2">
               <button
                 type="button"
                 autoFocus
                 onClick={() => setConfirmLeave(false)}
-                className="btn-ember rounded-xl px-6 py-2 font-display text-[14px] font-bold tracking-widest uppercase"
+                className="agora-btn-terracotta rounded-xl px-6 py-2 text-[14px] font-bold tracking-widest uppercase"
                 data-testid="battle-forfeit-cancel"
               >
                 Stay and fight
@@ -1653,10 +1682,11 @@ export function BattlefieldScreen({
               <button
                 type="button"
                 onClick={onExit}
-                className="rounded-xl border border-rose-300/50 bg-rose-800/70 px-5 py-2 font-display text-[13px] font-bold tracking-wider text-rose-50 hover:bg-rose-700"
+                className="rounded-xl border px-5 py-2 font-display text-[13px] font-bold tracking-wider"
+                style={{ borderColor: 'rgba(154,43,30,0.5)', background: 'rgba(154,43,30,0.12)', color: '#9A2B1E' }}
                 data-testid="battle-forfeit-confirm"
               >
-                Forfeit & leave
+                Forfeit &amp; leave
               </button>
             </div>
           </div>

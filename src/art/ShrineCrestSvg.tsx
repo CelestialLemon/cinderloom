@@ -1,6 +1,7 @@
 // Cinderloom — Shrine crests: Verdant Cairn, Crown Spire, Cinder Vault.
 // `crest` = full-colour medallion for lane headers; `watermark` = single-tone
 // (currentColor) silhouette for atmospheric lane backgrounds.
+// Sunstone Agora: carved travertine relief pigments on sunlit marble.
 import type { ReactElement } from 'react';
 import { SHRINE_NAMES, type ShrineId } from '../engine';
 import { raysPath, url, useScopedIds } from './svgUtils';
@@ -13,9 +14,9 @@ export interface ShrineCrestSvgProps {
 }
 
 export const SHRINE_COLORS: Readonly<Record<ShrineId, { primary: string; accent: string; deep: string }>> = {
-  verdant: { primary: '#4d7c0f', accent: '#bef264', deep: '#0f1a08' },
-  crown: { primary: '#b45309', accent: '#fde047', deep: '#2a1604' },
-  cinder: { primary: '#b91c1c', accent: '#fb923c', deep: '#160605' },
+  verdant: { primary: '#6B7A3A', accent: '#DCE7B8', deep: '#3E491E' },
+  crown: { primary: '#C2913A', accent: '#F7E4B4', deep: '#7E5A26' },
+  cinder: { primary: '#C0532E', accent: '#F5C7AD', deep: '#7C2F16' },
 };
 
 interface GlyphPaint {
@@ -79,9 +80,11 @@ export function ShrineCrestSvg({ shrine, variant = 'crest', className, title }: 
   const label = title ?? SHRINE_NAMES[shrine];
 
   if (variant === 'watermark') {
+    // Carved travertine stone relief: crisp single-tone silhouette that reads
+    // cleanly on sunlit #F6F0E4 marble lane backgrounds.
     return (
       <svg viewBox="0 0 120 120" className={className} role="img" aria-label={label} xmlns="http://www.w3.org/2000/svg">
-        <g opacity={0.9}>
+        <g opacity={0.92}>
           <Glyph shrine={shrine} p={{ body: 'currentColor', detail: 'currentColor', accent: 'currentColor' }} />
         </g>
       </svg>
@@ -104,8 +107,8 @@ export function ShrineCrestSvg({ shrine, variant = 'crest', className, title }: 
           <stop offset="1" stopColor="#fde68a" />
         </linearGradient>
         <linearGradient id={ids.body} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#57534e" />
-          <stop offset="1" stopColor="#0c0a09" />
+          <stop offset="0" stopColor="#735844" />
+          <stop offset="1" stopColor="#3B2A1E" />
         </linearGradient>
         <filter id={ids.glow} x={-120} y={-120} width={360} height={360} filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
           <feGaussianBlur stdDeviation={2} result="b" />

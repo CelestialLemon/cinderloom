@@ -10,7 +10,7 @@ interface IconBaseProps {
   size?: number;
 }
 
-function Icon({ className, title, size, children }: IconBaseProps & { children: ReactNode }) {
+function Icon({ className, title, size, color, children }: IconBaseProps & { children: ReactNode; color?: string }) {
   return (
     <svg
       viewBox="0 0 20 20"
@@ -20,7 +20,7 @@ function Icon({ className, title, size, children }: IconBaseProps & { children: 
       role="img"
       aria-label={title}
       fill="none"
-      stroke="currentColor"
+      stroke={color ?? 'currentColor'}
       strokeWidth={1.6}
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -124,6 +124,9 @@ export interface DialPhaseIconSvgProps extends IconBaseProps {
 
 const PHASE_LABELS: Readonly<Record<DialPhase, string>> = { dawn: 'Dawn', zenith: 'Zenith', eclipse: 'Eclipse' };
 
+/** Sunstone Agora daylight phase tones for crisp contrast on light marble. */
+export const PHASE_COLOR: Readonly<Record<DialPhase, string>> = { dawn: '#D97848', zenith: '#C2913A', eclipse: '#8E5A7A' };
+
 export function DialPhaseIconSvg({ phase, title, ...rest }: DialPhaseIconSvgProps): ReactElement {
   let glyph: ReactElement;
   if (phase === 'dawn') {
@@ -150,7 +153,7 @@ export function DialPhaseIconSvg({ phase, title, ...rest }: DialPhaseIconSvgProp
     );
   }
   return (
-    <Icon {...rest} title={title ?? PHASE_LABELS[phase]}>
+    <Icon {...rest} title={title ?? PHASE_LABELS[phase]} color={PHASE_COLOR[phase]}>
       {glyph}
     </Icon>
   );

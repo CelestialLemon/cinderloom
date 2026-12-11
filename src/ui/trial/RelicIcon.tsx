@@ -1,4 +1,6 @@
 // Cinderloom — Sanctum Trial relic medallions: one small inline-SVG glyph per relic.
+// Sunstone Agora: hammered burnished-bronze & mosaic-inlaid Mediterranean tokens —
+// warm bronze discs with umber / terracotta / azure enamel glyphs, never dark.
 import type { ReactElement } from 'react';
 import { getRelic, type RelicId } from '../../engine/trial';
 
@@ -41,13 +43,13 @@ const GLYPHS: Readonly<Record<RelicId, (c: string) => ReactElement>> = {
     <>
       <path d="M6 10h12l-1.2 9H7.2z" fill={c} opacity="0.85" />
       <path d="M9 10V8a3 3 0 0 1 6 0v2" fill="none" stroke={c} strokeWidth="1.6" />
-      <rect x="9" y="5" width="4" height="5.5" rx="0.6" fill="#120f16" stroke={c} strokeWidth="1" transform="rotate(-12 11 8)" />
+      <rect x="9" y="5" width="4" height="5.5" rx="0.6" fill="#F0D49A" stroke={c} strokeWidth="1" transform="rotate(-12 11 8)" />
     </>
   ),
   dawnstone: (c) => (
     <>
       <path d="M12 3.5l6 6.5-6 10.5L6 10z" fill={c} opacity="0.85" />
-      <path d="M6 10h12M12 3.5v17" stroke="#120f16" strokeWidth="0.9" opacity="0.6" />
+      <path d="M6 10h12M12 3.5v17" stroke="#F0D49A" strokeWidth="0.9" opacity="0.6" />
       <path d="M3.5 20.5h17" stroke={c} strokeWidth="1.4" strokeLinecap="round" />
     </>
   ),
@@ -88,15 +90,22 @@ export interface RelicIconProps {
   muted?: boolean;
 }
 
-/** A round brass medallion with the relic's glyph. */
+/** A hammered burnished-bronze medallion with the relic's enamel glyph. */
 export function RelicIcon({ relic, className = 'h-8 w-8', muted }: RelicIconProps): ReactElement {
   const def = getRelic(relic);
-  const c = muted ? '#6f6656' : def.color;
+  const c = muted ? '#8A7F6C' : def.color;
   return (
     <svg viewBox="0 0 24 24" className={className} role="img" aria-label={def.name} data-relic={relic}>
       <title>{`${def.name} — ${def.text}`}</title>
-      <circle cx="12" cy="12" r="11.3" fill="#141018" stroke={muted ? '#3a332a' : '#c9a24b'} strokeWidth="0.9" />
-      <circle cx="12" cy="12" r="10" fill="none" stroke={c} strokeWidth="0.4" opacity="0.5" />
+      <defs>
+        <radialGradient id={`relic-bronze-${relic}`} cx="0.38" cy="0.32" r="0.75">
+          <stop offset="0" stopColor="#F7E4B4" />
+          <stop offset="0.55" stopColor="#D9A440" />
+          <stop offset="1" stopColor="#A97B3A" />
+        </radialGradient>
+      </defs>
+      <circle cx="12" cy="12" r="11.3" fill={muted ? '#EAE0CC' : `url(#relic-bronze-${relic})`} stroke={muted ? '#C9B896' : '#7E5A26'} strokeWidth="0.9" />
+      <circle cx="12" cy="12" r="10" fill="none" stroke={muted ? '#C9B896' : '#F0D49A'} strokeWidth="0.5" opacity="0.7" />
       <g transform="translate(2.4 2.4) scale(0.8)">{GLYPHS[relic](c)}</g>
     </svg>
   );

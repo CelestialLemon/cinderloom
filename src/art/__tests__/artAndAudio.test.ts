@@ -14,6 +14,7 @@ import {
   ShrineCrestSvg,
   WardenPortraitSvg,
 } from '..';
+import { getCardArtAsset, getWardenArtAsset } from '../assetManifest';
 import { playEventsAudio, selectEventCues, SOUND_EFFECTS, soundEngine } from '../../audio';
 
 const KEYWORDS: Keyword[] = ['swift', 'volley', 'armor', 'aegis', 'quickblade', 'stalwart', 'tether', 'resonance'];
@@ -35,6 +36,12 @@ describe('card art motifs', () => {
   it('renders valid svg for every card with the right motif layer', () => {
     for (const card of CARDS) {
       const html = renderToStaticMarkup(createElement(CardArtSvg, { card, className: 'art' }));
+      if (getCardArtAsset(card.id)) {
+        // Registered Sunstone fresco: the component renders an <img> instead of the SVG.
+        expect(html.startsWith('<svg')).toBe(false);
+        expect(html).toContain(`<img src="${getCardArtAsset(card.id)}"`);
+        continue;
+      }
       expect(html.startsWith('<svg')).toBe(true);
       expect(html).toContain('viewBox="0 0 240 160"');
       expect(html).toContain(`data-motif="${card.artSpec.motif}"`);
@@ -46,7 +53,9 @@ describe('card art motifs', () => {
   });
 
   it('gives two copies of the same card distinct <defs> ids', () => {
-    const card = CARDS.find((c) => c.rarity === 'mythic') ?? CARDS[0];
+    // All 10 Mythics ship registered frescoes, so the SVG <defs> path is
+    // exercised on an unregistered card.
+    const card = CARDS.find((c) => !getCardArtAsset(c.id))!;
     const html = renderToStaticMarkup(
       createElement(Fragment, null, createElement(CardArtSvg, { card }), createElement(CardArtSvg, { card })),
     );
@@ -60,9 +69,25 @@ describe('card art motifs', () => {
   });
 
   it('renders mythic filigree and phase halos', () => {
-    const mythic = CARDS.find((c) => c.rarity === 'mythic')!;
-    const phased = CARDS.find((c) => c.phaseTag)!;
-    expect(renderToStaticMarkup(createElement(CardArtSvg, { card: mythic }))).toContain('M3 34 Q3 3 34 3');
+    // The 10 Core Mythics ship registered frescoes: they render the <img> branch
+    // with the gold mythic border accents instead of the SVG filigree path.
+    const mythics = CARDS.filter((c) => c.rarity === 'mythic');
+    const registered = mythics.filter((c) => getCardArtAsset(c.id));
+    expect(registered.length).toBe(10);
+    for (const card of registered) {
+      const html = renderToStaticMarkup(createElement(CardArtSvg, { card }));
+      expect(html).toContain(`<img src="${getCardArtAsset(card.id)}"`);
+      expect(html).toContain('stroke="#B88A44"');
+    }
+    // Eclipse Mythics without a fresco keep the SVG filigree corner path.
+    const unregistered = mythics.filter((c) => !getCardArtAsset(c.id));
+    expect(unregistered.length).toBe(2);
+    for (const card of unregistered) {
+      const html = renderToStaticMarkup(createElement(CardArtSvg, { card }));
+      expect(html).toContain('M3 34 Q3 3 34 3');
+    }
+    // Phase halos still render on the SVG branch for unregistered cards.
+    const phased = CARDS.find((c) => c.phaseTag && !getCardArtAsset(c.id))!;
     expect(renderToStaticMarkup(createElement(CardArtSvg, { card: phased }))).toMatch(/<svg/);
   });
 });
@@ -74,6 +99,13 @@ describe('portraits, crests, emblems and icons', () => {
     const seen = new Set<string>();
     for (const warden of ids) {
       const html = renderToStaticMarkup(createElement(WardenPortraitSvg, { warden, className: 'h-12 w-12' }));
+      if (getWardenArtAsset(warden)) {
+        // Registered Sunstone portrait: the component renders an <img> instead of the SVG.
+        expect(html.startsWith('<svg')).toBe(false);
+        expect(html).toContain(`<img src="${getWardenArtAsset(warden)}"`);
+        seen.add(`img:${warden}`);
+        continue;
+      }
       expect(html.startsWith('<svg')).toBe(true);
       expect(html).toContain('viewBox="0 0 160 160"');
       seen.add(html.replace(/id="[^"]+"|url\(#[^)]+\)/g, ''));

@@ -1,4 +1,7 @@
-// Cinderloom — compact board unit tile for the 3-Shrine lane layout.
+// Cinderloom — carved stone & fresco unit plaques for the 3-Shrine lane layout.
+// Sunstone Agora light mode: friendly units are warm sunlit marble with
+// terracotta-bronze trim; enemy units are cool Aegean-slate marble with azure
+// trim, so friend vs foe reads at a single glance.
 import type { MouseEvent, ReactElement } from 'react';
 import {
   getEffectiveArmor,
@@ -85,23 +88,25 @@ export function previewVolley(attacker: UnitState, defender: UnitState): CombatP
 
 // ---------------------------------------------------------------- visuals
 
+/** Carved targeting highlight: terracotta for strikes, azure for volleys/spells, gold for deploy. */
 const TARGET_RING: Readonly<Record<UnitTargetKind, string>> = {
-  strike: '0 0 0 2px rgba(244,63,94,0.95), 0 0 18px 2px rgba(244,63,94,0.6)',
-  volley: '0 0 0 2px rgba(34,211,238,0.95), 0 0 18px 2px rgba(34,211,238,0.55)',
-  spell: '0 0 0 2px rgba(196,181,253,0.95), 0 0 18px 2px rgba(167,139,250,0.55)',
-  deploy: '0 0 0 2px rgba(252,211,77,0.95), 0 0 18px 2px rgba(251,191,36,0.55)',
+  strike: '0 0 0 2px rgba(192,83,46,0.95), 0 0 16px 2px rgba(192,83,46,0.55)',
+  volley: '0 0 0 2px rgba(46,110,158,0.95), 0 0 16px 2px rgba(46,110,158,0.5)',
+  spell: '0 0 0 2px rgba(142,90,122,0.95), 0 0 16px 2px rgba(142,90,122,0.5)',
+  deploy: '0 0 0 2px rgba(194,145,58,0.95), 0 0 16px 2px rgba(194,145,58,0.5)',
 };
 
+/** Light-mode callout chips on marble. */
 const CALLOUT_STYLE: Readonly<Record<UnitCalloutTone, string>> = {
-  damage: 'text-rose-100 bg-rose-700/90 border-rose-300',
-  blocked: 'text-slate-100 bg-slate-700/90 border-slate-300',
-  heal: 'text-emerald-50 bg-emerald-700/90 border-emerald-300',
-  buff: 'text-amber-950 bg-amber-300/95 border-amber-100',
-  aegis: 'text-sky-50 bg-sky-600/90 border-sky-200',
-  freeze: 'text-cyan-950 bg-cyan-200/95 border-white',
-  keyword: 'text-amber-50 bg-violet-700/90 border-violet-300',
-  death: 'text-rose-50 bg-black/90 border-rose-400',
-  resist: 'text-amber-50 bg-stone-700/90 border-amber-300',
+  damage: 'text-[#FFF6EA] bg-[#9A2B1E] border-[#D66A43]',
+  blocked: 'text-[#3B2A1E] bg-[#E4EEF5] border-[#2E6E9E]',
+  heal: 'text-[#FFF8EC] bg-[#52642B] border-[#8BA052]',
+  buff: 'text-[#3B2A1E] bg-[#F7E09E] border-[#C2913A]',
+  aegis: 'text-[#FFF8EC] bg-[#2E6E9E] border-[#F0D49A]',
+  freeze: 'text-[#1E4E75] bg-[#D7ECF7] border-white',
+  keyword: 'text-[#FFF6EA] bg-[#8E5A7A] border-[#D7B8CE]',
+  death: 'text-[#FFF6EA] bg-[#3B2A1E] border-[#C0532E]',
+  resist: 'text-[#3B2A1E] bg-[#EAE0CC] border-[#A97B3A]',
 };
 
 export function CalloutTag({ callout, index }: { callout: UnitCallout; index: number }): ReactElement {
@@ -115,25 +120,30 @@ export function CalloutTag({ callout, index }: { callout: UnitCallout; index: nu
   );
 }
 
+/** Carved stat roundel: terracotta-bronze Power shield, azure/olive Vitality medallion. */
 function Medallion({ value, kind, state, title }: { value: number; kind: 'power' | 'vitality'; state: 'base' | 'buffed' | 'wounded' | 'full'; title: string }) {
+  const buffed = state === 'buffed';
+  const wounded = state === 'wounded';
   const bg =
-    state === 'buffed'
-      ? 'radial-gradient(circle at 35% 30%, #fff1c7, #e8b33a 55%, #6b4e17)'
+    buffed
+      ? 'radial-gradient(circle at 35% 30%, #F7E09E, #D9A440 55%, #A97B3A)'
       : kind === 'power'
-        ? 'radial-gradient(circle at 35% 30%, #fdba74, #c2410c 60%, #431407)'
-        : state === 'wounded'
-          ? 'radial-gradient(circle at 35% 30%, #fda4af, #be123c 60%, #4c0519)'
-          : 'radial-gradient(circle at 35% 30%, #86efac, #15803d 60%, #052e16)';
+        ? 'radial-gradient(circle at 35% 30%, #D66A43, #C0532E 55%, #8A3618)'
+        : wounded
+          ? 'radial-gradient(circle at 35% 30%, #C4544A, #9A2B1E 60%, #6E1D14)'
+          : 'radial-gradient(circle at 35% 30%, #4D8EC0, #2E6E9E 60%, #1E4E75)';
   return (
     <div
       className="flex h-[24px] min-w-[24px] items-center justify-center px-1 font-display text-[13.5px] leading-none font-bold"
       style={{
         background: bg,
-        color: state === 'buffed' ? '#2a1a04' : '#fff',
-        border: `1.5px solid ${state === 'buffed' ? '#fff8dc' : 'rgba(255,240,210,0.6)'}`,
+        color: '#FFF8EC',
+        border: `1.5px solid ${buffed ? '#F0D49A' : wounded ? '#D66A43' : kind === 'power' ? '#F0D49A' : '#8BA052'}`,
         borderRadius: kind === 'power' ? 6 : 999,
-        boxShadow: state === 'buffed' ? '0 0 10px 1px rgba(252,211,77,0.85)' : '0 1px 4px rgba(0,0,0,0.75)',
-        textShadow: state === 'buffed' ? 'none' : '0 1px 2px rgba(0,0,0,0.9)',
+        boxShadow: buffed
+          ? '0 0 10px 1px rgba(217,164,64,0.85), 0 1px 3px rgba(59,42,30,0.4)'
+          : '0 1px 3px rgba(59,42,30,0.45), inset 0 1px 0 rgba(255,255,255,0.3)',
+        textShadow: '0 1px 1px rgba(59,42,30,0.55)',
       }}
       title={title}
     >
@@ -178,18 +188,27 @@ export function UnitTile({
         : null;
   const statusLabel = status ?? (ready ? 'Ready' : null);
   const muted = ownersTurn && !!status && !target;
-  const keywordPills: Array<{ key: string; icon: Keyword; label: string; tone: string; title: string }> = [];
+  const keywordPills: Array<{ key: string; icon: Keyword; label: string; title: string }> = [];
   for (const k of unit.keywords) {
     if (k === 'armor' || k === 'aegis') continue;
-    keywordPills.push({ key: k, icon: k, label: KEYWORD_LABELS[k], tone: 'border-amber-200/35 bg-black/60 text-amber-100', title: `${KEYWORD_LABELS[k]}: ${RULES_GLOSSARY[KEYWORD_LABELS[k]] ?? ''}` });
+    keywordPills.push({ key: k, icon: k, label: KEYWORD_LABELS[k], title: `${KEYWORD_LABELS[k]}: ${RULES_GLOSSARY[KEYWORD_LABELS[k]] ?? ''}` });
   }
-  if (armor > 0) keywordPills.push({ key: 'armor', icon: 'armor', label: `Armor ${armor}`, tone: 'border-slate-200/50 bg-slate-700/80 text-slate-50', title: `Armor ${armor}: reduces damage taken` });
-  if (aegis) keywordPills.push({ key: 'aegis', icon: 'aegis', label: 'Aegis', tone: 'border-sky-200/60 bg-sky-700/70 text-sky-50', title: 'Aegis: prevents the next damage' });
+  if (armor > 0) keywordPills.push({ key: 'armor', icon: 'armor', label: `Armor ${armor}`, title: `Armor ${armor}: reduces damage taken` });
+  if (aegis) keywordPills.push({ key: 'aegis', icon: 'aegis', label: 'Aegis', title: 'Aegis: prevents the next damage' });
 
-  let shadow = '0 4px 12px -4px rgba(0,0,0,0.85)';
+  let shadow = '0 3px 8px -3px rgba(59,42,30,0.4)';
   if (target) shadow = TARGET_RING[target];
-  else if (selected) shadow = '0 0 0 2px rgba(255,236,170,0.95), 0 0 22px 2px rgba(232,201,122,0.7)';
-  else if (ready) shadow = '0 0 0 1.5px rgba(134,239,172,0.7), 0 0 14px -2px rgba(201,162,75,0.6)';
+  else if (selected) shadow = '0 0 0 2px rgba(192,83,46,0.95), 0 0 0 4px rgba(217,164,64,0.8), 0 6px 14px -6px rgba(90,60,30,0.5)';
+  else if (ready) shadow = '0 0 0 1.5px rgba(194,145,58,0.75), 0 0 12px -2px rgba(217,164,64,0.55)';
+
+  // Friendly: warm sunlit marble + terracotta-bronze. Enemy: cool Aegean slate + azure.
+  const plaqueBg = friendly
+    ? 'linear-gradient(165deg, #FFFDF8 0%, #F7EDE0 100%)'
+    : 'linear-gradient(165deg, #F5F9FC 0%, #E4EEF5 100%)';
+  const trim = friendly ? '#C0532E' : '#2E6E9E';
+  const headerBg = friendly
+    ? 'linear-gradient(180deg, #E8C9A0 0%, #D9B483 100%)'
+    : 'linear-gradient(180deg, #CFE0EC 0%, #B9D0E0 100%)';
 
   return (
     <div
@@ -200,59 +219,54 @@ export function UnitTile({
       onClick={onClick}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className={`group relative flex h-full w-full overflow-visible rounded-lg transition-all duration-150 select-none ${onClick ? 'cursor-pointer' : ''} ${
+      className={`group relative flex h-full w-full overflow-visible rounded-lg select-none ${onClick ? 'cursor-pointer' : ''} ${
         ready && !selected ? 'hover:-translate-y-0.5' : ''
-      } ${muted ? 'opacity-75 saturate-[0.7]' : ''}`}
-      style={{ boxShadow: shadow }}
+      } ${muted ? 'opacity-80 saturate-[0.75]' : ''}`}
+      style={{ boxShadow: shadow, transition: 'box-shadow 0.15s ease, transform 0.15s ease' }}
     >
       <div
-        className="relative flex h-full w-full overflow-hidden rounded-lg bg-[#110e15]"
+        className="relative flex h-full w-full overflow-hidden rounded-lg"
         style={{
-          border: `1px solid ${friendly ? 'rgba(201,162,75,0.5)' : 'rgba(244,114,182,0.32)'}`,
+          background: plaqueBg,
+          border: `1px solid ${trim}`,
           borderLeftWidth: 3,
           borderLeftColor: meta.accent,
+          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.65), inset 0 -2px 0 rgba(169,123,58,0.14)',
         }}
       >
-        {/* Atmospheric art backdrop + scrims for crisp text contrast */}
-        <CardArtSvg card={card} className="pointer-events-none absolute inset-0 h-full w-full scale-110 transition-transform duration-300 group-hover:scale-[1.14]" />
-        <div className="pointer-events-none absolute inset-0" style={{ background: `linear-gradient(90deg, rgba(17,14,21,0.05) 0%, rgba(17,14,21,0.55) 45%, rgba(17,14,21,0.9) 100%)` }} />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-transparent to-black/80" />
-        <div className="pointer-events-none absolute inset-0" style={{ background: `radial-gradient(ellipse 70% 90% at 0% 100%, ${meta.primary}40, transparent 70%)` }} />
-        {aegis && (
-          <div
-            className="pointer-events-none absolute inset-0 rounded-md"
-            style={{ boxShadow: 'inset 0 0 16px 3px rgba(125,211,252,0.7)' }}
-            title="Aegis: prevents the next damage"
-          />
-        )}
+        {/* Fresco portrait strip, framed in a bronze hairline */}
+        <div className="relative h-full w-[38%] shrink-0 overflow-hidden" style={{ borderRight: '1px solid rgba(169,123,58,0.55)' }}>
+          <CardArtSvg card={card} className="h-full w-full scale-105 transition-transform duration-300 group-hover:scale-110" />
+          <div className="pointer-events-none absolute inset-0" style={{ boxShadow: 'inset 0 0 0 1.5px rgba(169,123,58,0.6), inset 0 0 10px rgba(59,42,30,0.18)' }} />
+        </div>
         {/* Body */}
         <div className="relative flex min-w-0 flex-1 flex-col justify-between gap-0.5 px-1.5 py-1">
-          <div className="flex min-w-0 items-start gap-1">
-            <span
-              className="min-w-0 flex-1 truncate font-display text-[12px] leading-tight font-bold text-[#fdf6e6] [text-shadow:0_1px_3px_rgba(0,0,0,0.95)]"
-              title={card.name}
-            >
+          {/* Bronze header bar: name + status */}
+          <div className="flex min-w-0 items-center gap-1 rounded-sm px-1 py-[1px]" style={{ background: headerBg, boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.5)' }}>
+            <span className="min-w-0 flex-1 truncate font-display text-[12px] leading-tight font-bold text-[#3B2A1E]" title={card.name}>
               {card.name}
             </span>
             {statusLabel && (
               <span
-                className={`shrink-0 rounded-full border px-1.5 py-[1px] text-[8.5px] leading-tight font-bold tracking-wider uppercase shadow ${
+                className={`shrink-0 rounded-full border px-1.5 py-[1px] text-[8.5px] leading-tight font-bold tracking-wider uppercase ${
                   statusLabel === 'Frozen'
-                    ? 'border-cyan-100/80 bg-cyan-500/40 text-cyan-50'
+                    ? 'border-[#A8D5EE] bg-[#D7ECF7] text-[#1E4E75]'
                     : statusLabel === 'Ready'
-                      ? 'border-emerald-200/70 bg-emerald-600/45 text-emerald-50'
-                      : 'border-white/20 bg-black/70 text-[#cfc3aa]'
+                      ? 'border-[#8BA052] bg-[#EAF0D8] text-[#4A5624]'
+                      : 'border-[#C9B896] bg-[#F2EADA] text-[#735844]'
                 }`}
               >
                 {statusLabel}
               </span>
             )}
           </div>
+          {/* Keyword / status pills */}
           <div className="flex max-h-[34px] min-h-[15px] flex-wrap items-center gap-[3px] overflow-hidden">
             {keywordPills.map((k) => (
               <span
                 key={k.key}
-                className={`flex items-center gap-[3px] rounded-full border py-[1px] pr-1.5 pl-1 text-[9px] leading-none font-semibold backdrop-blur-[1px] ${k.tone}`}
+                className="flex items-center gap-[3px] rounded-full border py-[1px] pr-1.5 pl-1 text-[9px] leading-none font-semibold"
+                style={{ borderColor: 'rgba(169,123,58,0.45)', background: 'rgba(251,248,241,0.9)', color: '#735844' }}
                 title={k.title}
               >
                 <KeywordIconSvg keyword={k.icon} className="h-2.5 w-2.5" />
@@ -260,10 +274,11 @@ export function UnitTile({
               </span>
             ))}
           </div>
+          {/* Stat roundels */}
           <div className="flex items-center gap-1">
             <Medallion value={power} kind="power" state={powerBuffed ? 'buffed' : 'base'} title={`Power ${power}${unit.tempPower ? ` (${unit.tempPower > 0 ? '+' : ''}${unit.tempPower} this turn)` : ''}`} />
             {zenith && (
-              <span className="rounded bg-amber-300/90 px-1 text-[9px] font-bold text-amber-950 shadow-[0_0_8px_rgba(252,211,77,0.8)]" title="Zenith: Strikes deal +1">
+              <span className="rounded bg-[#F7E09E] px-1 text-[9px] font-bold text-[#3B2A1E] shadow-[0_0_8px_rgba(217,164,64,0.8)]" title="Zenith: Strikes deal +1">
                 +1
               </span>
             )}
@@ -271,14 +286,33 @@ export function UnitTile({
             <Medallion value={unit.vitality} kind="vitality" state={vitState} title={`Vitality ${unit.vitality}/${maxVit}`} />
           </div>
         </div>
+        {/* Aegis: shimmering sunlit golden-marble diamond crest */}
+        {aegis && (
+          <div
+            className="pointer-events-none absolute inset-0 rounded-md"
+            style={{ boxShadow: 'inset 0 0 14px 3px rgba(217,164,64,0.65)' }}
+            title="Aegis: prevents the next damage"
+          >
+            <span
+              className="absolute top-1 right-1 h-3 w-3 rotate-45 rounded-[2px]"
+              style={{ background: 'linear-gradient(135deg, #F7E09E, #D9A440)', border: '1px solid #F0D49A', boxShadow: '0 0 6px rgba(217,164,64,0.8)' }}
+            />
+          </div>
+        )}
+        {/* Frozen: frosted pale-Aegean crystal glaze + frost diamond */}
         {frozen && (
           <div
             className="pointer-events-none absolute inset-0 rounded-lg"
             style={{
-              background: 'linear-gradient(135deg, rgba(165,243,252,0.35), rgba(14,116,144,0.15) 50%, rgba(207,250,254,0.3))',
-              boxShadow: 'inset 0 0 0 1px rgba(207,250,254,0.7)',
+              background: 'rgba(168, 213, 238, 0.45)',
+              boxShadow: 'inset 0 0 0 1px rgba(215,236,247,0.9), inset 0 0 12px rgba(168,213,238,0.6)',
             }}
-          />
+          >
+            <span
+              className="absolute top-1 right-1 h-3 w-3 rotate-45 rounded-[2px]"
+              style={{ background: 'linear-gradient(135deg, #EAF6FC, #A8D5EE)', border: '1px solid white', boxShadow: '0 0 6px rgba(168,213,238,0.9)' }}
+            />
+          </div>
         )}
       </div>
       {ready && !selected && !target && <span aria-hidden="true" className="fx-ready-glow" />}
@@ -287,12 +321,12 @@ export function UnitTile({
         <span
           className={`pointer-events-none absolute -top-2.5 left-1/2 z-20 -translate-x-1/2 rounded-full border px-2 py-[1px] text-[10px] font-bold whitespace-nowrap shadow-lg ${
             preview.tone === 'good'
-              ? 'border-amber-200 bg-amber-400 text-amber-950'
+              ? 'border-[#8BA052] bg-[#EAF0D8] text-[#4A5624]'
               : preview.tone === 'bad'
-                ? 'border-rose-200 bg-rose-700 text-rose-50'
+                ? 'border-[#D66A43] bg-[#9A2B1E] text-[#FFF6EA]'
                 : target === 'volley'
-                  ? 'border-cyan-200 bg-cyan-700 text-cyan-50'
-                  : 'border-rose-300/80 bg-[#3b0d18] text-rose-100'
+                  ? 'border-[#2E6E9E] bg-[#E4EEF5] text-[#1E4E75]'
+                  : 'border-[#C0532E] bg-[#FBF8F1] text-[#8A3618]'
           }`}
         >
           {preview.text}

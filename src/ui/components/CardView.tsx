@@ -1,6 +1,8 @@
 // Cinderloom — unified collectible card component used by the hub, draft,
 // workshop and (later) the battle screen.
-import type { MouseEvent, ReactElement, ReactNode } from 'react';
+// Sunstone Agora: carved Parian-marble votive stele with bronze frames,
+// stamped Drachma cost coins, terracotta Kindle friezes and carved stat roundels.
+import { useRef, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { CARD_SET_NAMES, GILDED_RULE_TEXT, RULES_GLOSSARY, gildedCardDef, type CardDef, type DialPhase, type Keyword, type Rarity } from '../../engine';
 import {
   CardArtSvg,
@@ -10,6 +12,7 @@ import {
   LoomIconSvg,
   ORDER_META,
   OrderEmblemSvg,
+  PHASE_COLOR,
 } from '../../art';
 import { FlameIcon } from './UiIcons';
 
@@ -41,21 +44,29 @@ export interface CardViewProps {
 // ---------------------------------------------------------------- helpers
 
 const PHASE_LABEL: Readonly<Record<DialPhase, string>> = { dawn: 'Dawn', zenith: 'Zenith', eclipse: 'Eclipse' };
-const PHASE_COLOR: Readonly<Record<DialPhase, string>> = { dawn: '#fcd34d', zenith: '#fde68a', eclipse: '#c4b5fd' };
 
-const RARITY_FRAME: Readonly<Record<Rarity, string>> = {
-  common: 'linear-gradient(160deg, #6b7280 0%, #3f4652 45%, #2a2f38 100%)',
-  rare: 'linear-gradient(160deg, #f1f5f9 0%, #94a3b8 30%, #e2e8f0 55%, #64748b 100%)',
-  mythic: 'linear-gradient(160deg, #fff3c4 0%, #e8c97a 22%, #a8822f 45%, #fde68a 62%, #c9a24b 80%, #6b4e17 100%)',
+/** Light-mode rarity label tones on marble. */
+const RARITY_TEXT: Readonly<Record<Rarity, string>> = { common: '#8A7F6C', rare: '#2E6E9E', mythic: '#B88A44' };
+
+/** Rarity frame: border colour, secondary hairline ring and optional radiance glow. */
+interface RarityFrame {
+  border: string;
+  ring: string;
+  glow: string;
+}
+const RARITY_FRAME: Readonly<Record<Rarity, RarityFrame>> = {
+  common: { border: '#D4C6AC', ring: 'rgba(212,198,172,0.55)', glow: '' },
+  rare: { border: '#2E6E9E', ring: 'rgba(46,110,158,0.45)', glow: '' },
+  mythic: { border: '#B88A44', ring: 'rgba(184,138,68,0.55)', glow: '0 0 12px -3px rgba(184,138,68,0.5)' },
 };
-/** Gilded (Sanctum Trial upgrade) frame: bright burnished gold, distinct from the Mythic frame. */
-const GILDED_FRAME = 'linear-gradient(135deg, #fffbe8 0%, #fcd34d 18%, #b45309 38%, #fde68a 55%, #f59e0b 72%, #fff7d6 88%, #92400e 100%)';
+/** Gilded (Sanctum Trial upgrade) frame: luminous hammered gold with a warm bronze radiance. */
+const GILDED_FRAME: RarityFrame = { border: '#D9A440', ring: 'rgba(217,164,64,0.6)', glow: '0 0 16px -2px rgba(217,164,64,0.6)' };
 
 function GildedRibbon({ card }: { card: CardDef }) {
   return (
     <span
-      className="pointer-events-none absolute -bottom-1.5 left-1/2 z-30 -translate-x-1/2 rounded-full border border-amber-100 px-1.5 font-display text-[8px] leading-[13px] font-bold tracking-widest whitespace-nowrap text-[#2a1a04] uppercase shadow-[0_0_10px_rgba(252,211,77,0.85)]"
-      style={{ background: 'linear-gradient(180deg,#fff1c7,#fcd34d 50%,#d97706)' }}
+      className="pointer-events-none absolute -bottom-1.5 left-1/2 z-30 -translate-x-1/2 rounded-full border px-1.5 font-display text-[8px] leading-[13px] font-bold tracking-widest whitespace-nowrap text-[#3B2A1E] uppercase shadow-[0_0_10px_rgba(217,164,64,0.7)]"
+      style={{ background: 'linear-gradient(180deg,#F7E4B4,#D9A440 50%,#A97B3A)', borderColor: '#F0D49A' }}
       title={GILDED_RULE_TEXT}
     >
       Gilded {card.type === 'unit' ? '+1 Power' : '−1 Cost'}
@@ -64,7 +75,6 @@ function GildedRibbon({ card }: { card: CardDef }) {
 }
 
 const RARITY_LABEL: Readonly<Record<Rarity, string>> = { common: 'Common', rare: 'Rare', mythic: 'Mythic' };
-const RARITY_TEXT: Readonly<Record<Rarity, string>> = { common: '#9ca3af', rare: '#e2e8f0', mythic: '#fcd34d' };
 
 /** Keywords to show, with Armor folded into a single badge carrying its value. */
 export function cardKeywords(card: CardDef): Keyword[] {
@@ -103,37 +113,38 @@ function typeLine(card: CardDef): string {
   return card.type === 'unit' ? 'Unit' : 'Spell';
 }
 
+/** Stamped hammered-bronze Drachma coin for the Loom cost. */
 function LoomMedallion({ cost, base, sizePx }: { cost: number; base: number; sizePx: number }) {
   const discounted = cost < base;
   const raised = cost > base;
+  const tint = discounted
+    ? 'radial-gradient(circle at 38% 32%, rgba(224,242,254,0.9), transparent 42%), radial-gradient(circle at 50% 50%, #7BB6D9 0%, #2E6E9E 55%, #1E4E75 100%)'
+    : raised
+      ? 'radial-gradient(circle at 38% 32%, rgba(255,237,213,0.9), transparent 42%), radial-gradient(circle at 50% 50%, #E8A85A 0%, #C0532E 55%, #8A3618 100%)'
+      : undefined;
   return (
     <div
-      className="relative flex shrink-0 items-center justify-center rounded-full font-display font-bold"
+      className="agora-drachma relative flex shrink-0 items-center justify-center rounded-full font-display font-black"
       style={{
         width: sizePx,
         height: sizePx,
         fontSize: sizePx * 0.5,
-        color: discounted ? '#ecfeff' : '#fff8e6',
-        background: discounted
-          ? 'radial-gradient(circle at 35% 30%, #a5f3fc, #0891b2 60%, #0b3b4a 100%)'
-          : 'radial-gradient(circle at 35% 30%, #5eead4 0%, #0f766e 55%, #062a2a 100%)',
-        border: `1.5px solid ${discounted ? '#cffafe' : '#c9a24b'}`,
-        boxShadow: discounted
-          ? '0 0 14px 2px rgba(103,232,249,0.75), inset 0 1px 0 rgba(255,255,255,0.4)'
-          : '0 2px 6px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.3)',
-        textShadow: '0 1px 2px rgba(0,0,0,0.75)',
+        color: '#3B2A1E',
+        ...(tint ? { background: tint, border: discounted ? '1px solid rgba(30,78,117,0.85)' : '1px solid rgba(138,54,24,0.85)' } : {}),
+        textShadow: '0 1px 0 rgba(255,245,220,0.5)',
       }}
       title={discounted ? `Loom cost ${cost} (reduced from ${base})` : `Loom cost ${cost}`}
     >
-      <LoomIconSvg className="absolute inset-[14%] text-white/20" />
-      <span className={`relative ${raised ? 'text-rose-200' : ''}`}>{cost}</span>
+      <LoomIconSvg className="absolute inset-[14%] text-[#3B2A1E]/20" />
+      <span className="relative">{cost}</span>
     </div>
   );
 }
 
+/** Embossed bronze / Order-pigment attunement studs. */
 function AttunementPips({ card, unmet, pip }: { card: CardDef; unmet?: boolean; pip: number }) {
   if (card.attunementReq <= 0) return null;
-  const color = unmet ? '#f43f5e' : ORDER_META[card.order].accent;
+  const color = unmet ? '#9A2B1E' : ORDER_META[card.order].primary;
   return (
     <div
       className="flex items-center gap-[3px]"
@@ -146,9 +157,11 @@ function AttunementPips({ card, unmet, pip }: { card: CardDef; unmet?: boolean; 
           style={{
             width: pip,
             height: pip,
-            background: color,
-            boxShadow: unmet ? '0 0 6px rgba(244,63,94,0.9)' : `0 0 4px ${color}aa`,
-            border: '1px solid rgba(0,0,0,0.6)',
+            background: `radial-gradient(circle at 35% 30%, ${color}, ${color}cc 60%, #3B2A1E)`,
+            boxShadow: unmet
+              ? '0 0 5px rgba(154,43,30,0.7), inset 0 1px 0 rgba(255,255,255,0.4)'
+              : 'inset 0 1px 0 rgba(255,255,255,0.5), 0 1px 2px rgba(59,42,30,0.4)',
+            border: '1px solid rgba(59,42,30,0.5)',
           }}
         />
       ))}
@@ -156,15 +169,16 @@ function AttunementPips({ card, unmet, pip }: { card: CardDef; unmet?: boolean; 
   );
 }
 
+/** Carved stat roundels: terracotta-bronze Power shield, azure Vitality / bronze Armor medallion. */
 function StatGem({ value, kind, sizePx }: { value: number; kind: 'power' | 'vitality' | 'armor'; sizePx: number }) {
   const styles = {
-    power: { bg: 'radial-gradient(circle at 35% 30%, #fdba74, #c2410c 60%, #431407)', ring: '#fed7aa', title: 'Power' },
-    vitality: { bg: 'radial-gradient(circle at 35% 30%, #86efac, #15803d 60%, #052e16)', ring: '#bbf7d0', title: 'Vitality' },
-    armor: { bg: 'radial-gradient(circle at 35% 30%, #e2e8f0, #64748b 60%, #1e293b)', ring: '#f1f5f9', title: 'Armor' },
+    power: { bg: 'radial-gradient(circle at 35% 30%, #D66A43, #C0532E 55%, #8A3618)', ring: '#F0D49A', title: 'Power' },
+    vitality: { bg: 'radial-gradient(circle at 35% 30%, #4D8EC0, #2E6E9E 55%, #1E4E75)', ring: '#F0D49A', title: 'Vitality' },
+    armor: { bg: 'radial-gradient(circle at 35% 30%, #D9C4A8, #A97B3A 60%, #7E5A26)', ring: '#F0D49A', title: 'Armor' },
   }[kind];
   return (
     <div
-      className="flex items-center justify-center font-display font-bold text-white"
+      className="flex items-center justify-center font-display font-bold text-[#FFF8EC]"
       style={{
         width: sizePx,
         height: sizePx,
@@ -173,8 +187,8 @@ function StatGem({ value, kind, sizePx }: { value: number; kind: 'power' | 'vita
         border: `1.5px solid ${styles.ring}`,
         borderRadius: kind === 'armor' ? '30% 30% 50% 50%' : kind === 'power' ? '25%' : '50%',
         transform: kind === 'power' ? 'rotate(45deg)' : undefined,
-        boxShadow: '0 2px 6px rgba(0,0,0,0.75)',
-        textShadow: '0 1px 2px rgba(0,0,0,0.9)',
+        boxShadow: '0 2px 5px rgba(59,42,30,0.4), inset 0 1px 0 rgba(255,255,255,0.35)',
+        textShadow: '0 1px 2px rgba(59,42,30,0.6)',
       }}
       title={`${styles.title} ${value}`}
     >
@@ -189,17 +203,20 @@ function SetMark({ card }: { card: CardDef }) {
   return (
     <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 shrink-0" role="img" aria-label={CARD_SET_NAMES[card.set]} data-set={card.set}>
       <title>{CARD_SET_NAMES[card.set]}</title>
-      <circle cx="6" cy="6" r="5" fill="#f59e0b" />
-      <circle cx="7.4" cy="5" r="4.2" fill="#1e1530" stroke="#c4b5fd" strokeWidth="0.8" />
+      <circle cx="6" cy="6" r="5" fill="#C2913A" />
+      <circle cx="7.4" cy="5" r="4.2" fill="#3B2A1E" stroke="#8E5A7A" strokeWidth="0.8" />
     </svg>
   );
 }
 
+/** Type + phase micro-line with a subtle Order pigment indicator. */
 function TypePhasePill({ card, small }: { card: CardDef; small?: boolean }) {
   return (
     <div
-      className={`inline-flex items-center gap-1 rounded-full border border-[rgba(201,162,75,0.35)] bg-black/55 font-display font-semibold tracking-wider text-[#e8dcc0] uppercase ${small ? 'px-1.5 py-[1px] text-[8px]' : 'px-2 py-0.5 text-[10px]'}`}
+      className={`inline-flex items-center gap-1 rounded-full border font-display font-semibold tracking-wider text-[#735844] uppercase ${small ? 'px-1.5 py-[1px] text-[8px]' : 'px-2 py-0.5 text-[10px]'}`}
+      style={{ borderColor: 'rgba(169,123,58,0.4)', background: 'rgba(251,248,241,0.85)' }}
     >
+      <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: ORDER_META[card.order].primary }} title={ORDER_META[card.order].name} />
       <span>{typeLine(card)}</span>
       {card.phaseTag && (
         <>
@@ -212,21 +229,26 @@ function TypePhasePill({ card, small }: { card: CardDef; small?: boolean }) {
   );
 }
 
+/** Terracotta inscribed Kindle Echo frieze band. */
 function KindleStrip({ text, small, label = true, clamp }: { text: string; small?: boolean; label?: boolean; clamp?: boolean }) {
   return (
     <div
-      className={`relative rounded-md border border-orange-400/40 ${small ? 'px-1.5 py-1' : 'px-2 py-1.5'}`}
-      style={{ background: 'linear-gradient(180deg, rgba(234,88,12,0.28), rgba(124,45,18,0.35))' }}
+      className={`relative rounded-md ${small ? 'px-1.5 py-1' : 'px-2 py-1.5'}`}
+      style={{
+        background: 'linear-gradient(180deg, #CF6A45 0%, #A8461F 100%)',
+        borderTop: '1px solid rgba(240,212,154,0.7)',
+        boxShadow: 'inset 0 1px 0 rgba(255,230,200,0.35), 0 2px 5px -2px rgba(90,60,30,0.4)',
+      }}
       title={`Kindle Echo: ${text}`}
     >
       {label && (
-        <div className={`flex items-center gap-1 font-display font-bold tracking-wider text-orange-300 uppercase ${small ? 'text-[7.5px]' : 'text-[9px]'}`}>
+        <div className={`flex items-center gap-1 font-display font-bold tracking-wider text-[#FFF6EA] uppercase ${small ? 'text-[7.5px]' : 'text-[9px]'}`}>
           <FlameIcon className={small ? 'h-2.5 w-2.5' : 'h-3 w-3'} />
           <span>Kindle Echo</span>
         </div>
       )}
-      <p className={`leading-snug text-orange-50/95 ${small ? 'text-[8.5px]' : 'text-[11px]'} ${clamp ? 'line-clamp-2' : ''}`}>
-        {!label && <FlameIcon className="mr-0.5 h-2.5 w-2.5 text-orange-300" />}
+      <p className={`leading-snug text-[#FFF6EA] ${small ? 'text-[8.5px]' : 'text-[11px]'} ${clamp ? 'line-clamp-2' : ''}`}>
+        {!label && <FlameIcon className="mr-0.5 h-2.5 w-2.5 text-[#FFF6EA]" />}
         {text}
       </p>
     </div>
@@ -241,10 +263,11 @@ function KeywordBadges({ card, small }: { card: CardDef; small?: boolean }) {
       {kws.map((k) => (
         <span
           key={k}
-          className={`inline-flex items-center gap-1 rounded border border-[rgba(201,162,75,0.35)] bg-black/50 font-semibold text-[#f3ead8] ${small ? 'px-1 py-[1px] text-[8.5px]' : 'px-1.5 py-0.5 text-[10px]'}`}
+          className={`inline-flex items-center gap-1 rounded border font-semibold text-[#A6431F] ${small ? 'px-1 py-[1px] text-[8.5px]' : 'px-1.5 py-0.5 text-[10px]'}`}
+          style={{ borderColor: 'rgba(166,67,31,0.4)', background: 'rgba(250,246,236,0.9)' }}
           title={RULES_GLOSSARY[KEYWORD_LABELS[k]]}
         >
-          <KeywordIconSvg keyword={k} className={small ? 'h-2.5 w-2.5 text-amber-300' : 'h-3 w-3 text-amber-300'} />
+          <KeywordIconSvg keyword={k} className={small ? 'h-2.5 w-2.5' : 'h-3 w-3'} />
           {keywordLabel(card, k)}
         </span>
       ))}
@@ -252,14 +275,17 @@ function KeywordBadges({ card, small }: { card: CardDef; small?: boolean }) {
   );
 }
 
+/** Mythic shimmer class only; interactive state rings are applied inline for exact Sunstone tones. */
 function stateClasses(p: CardViewProps): string {
-  const c: string[] = [];
-  if (p.selected) c.push('card-selected');
-  else if (p.kindleHighlight) c.push('card-kindle');
-  else if (p.playable) c.push('card-playable');
-  if (p.disabled) c.push('opacity-45 saturate-50');
-  if (p.card.rarity === 'mythic') c.push('card-mythic');
-  return c.join(' ');
+  return p.card.rarity === 'mythic' ? 'card-mythic' : '';
+}
+
+/** Selected / Kindle / Playable state ring with crisp Sunstone Agora tones. */
+function stateRing(p: CardViewProps): string {
+  if (p.selected) return '0 0 0 2px #C0532E, 0 0 0 4px #D9A440, 0 12px 22px -8px rgba(90,60,30,0.5)';
+  if (p.kindleHighlight) return '0 0 0 1.5px #C0532E, 0 0 20px -2px rgba(192,83,46,0.6)';
+  if (p.playable) return '0 0 0 1.5px #C2913A, 0 0 16px -2px rgba(194,145,58,0.55)';
+  return '';
 }
 
 function Frame({
@@ -284,6 +310,32 @@ function Frame({
   interactive: boolean;
 }) {
   const { card, onClick, onMouseEnter, onMouseLeave, onContextMenu, className = '', disabled } = props;
+  const gilded = props.gilded;
+  const frame = gilded ? GILDED_FRAME : RARITY_FRAME[card.rarity];
+  const ring = stateRing(props);
+  const tiltRef = useRef<HTMLDivElement>(null);
+
+  const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
+    const el = tiltRef.current;
+    if (!el) return;
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const rect = el.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    el.style.setProperty('--tilt-x', `${((0.5 - py) * 5).toFixed(2)}deg`);
+    el.style.setProperty('--tilt-y', `${((px - 0.5) * 7).toFixed(2)}deg`);
+    el.style.setProperty('--sheen-x', `${(px * 100).toFixed(1)}%`);
+    el.style.setProperty('--sheen-y', `${(py * 100).toFixed(1)}%`);
+  };
+  const resetTilt = () => {
+    const el = tiltRef.current;
+    if (!el) return;
+    el.style.removeProperty('--tilt-x');
+    el.style.removeProperty('--tilt-y');
+    el.style.removeProperty('--sheen-x');
+    el.style.removeProperty('--sheen-y');
+  };
+
   return (
     <div
       role={onClick ? 'button' : undefined}
@@ -302,28 +354,59 @@ function Frame({
           : undefined
       }
       onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
+      onMouseLeave={(e) => {
+        resetTilt();
+        onMouseLeave?.(e);
+      }}
       onContextMenu={onContextMenu}
-      className={`relative select-none ${flexFluid ? 'min-w-0 flex-1' : 'shrink-0'} ${interactive ? 'cursor-pointer transition-transform duration-150 hover:-translate-y-1' : ''} ${stateClasses(props)} ${props.gilded ? 'card-gilded' : ''} ${className}`}
+      onMouseMove={interactive ? handleMouseMove : undefined}
+      className={`relative select-none ${flexFluid ? 'min-w-0 flex-1' : 'shrink-0'} ${interactive ? 'cursor-pointer transition-transform duration-150 hover:-translate-y-1' : ''} ${stateClasses(props)} ${gilded ? 'card-gilded' : ''} ${disabled ? 'opacity-55' : ''} ${className}`}
       style={{
         width,
         height,
         maxWidth,
         borderRadius: radius,
-        padding: props.gilded ? 3 : card.rarity === 'mythic' ? 2.5 : 2,
-        background: props.gilded ? GILDED_FRAME : RARITY_FRAME[card.rarity],
+        padding: gilded ? 3 : card.rarity === 'mythic' ? 2.5 : 2,
+        background: 'var(--agora-marble-tex), linear-gradient(165deg, #FFFFFF 0%, #FBF7EE 55%, #EFE6D4 100%)',
+        border: `1px solid ${frame.border}`,
+        boxShadow: `0 6px 14px -6px rgba(90,60,30,0.32), inset 0 1px 0 #FFFFFF, 0 0 0 1px ${frame.ring}${frame.glow ? `, ${frame.glow}` : ''}${ring ? `, ${ring}` : ''}`,
       }}
-      data-gilded={props.gilded || undefined}
+      data-gilded={gilded || undefined}
     >
-      {props.gilded && <GildedRibbon card={card} />}
+      {gilded && <GildedRibbon card={card} />}
+      {/* Temple pediment header crest */}
       <div
+        className="pointer-events-none absolute -top-[6px] left-[15%] right-[15%] h-[6px]"
+        style={{ background: 'linear-gradient(180deg, #FBF7EE, #EFE6D4)', border: '1px solid #D4C6AC', borderBottom: 'none', clipPath: 'polygon(50% 0, 100% 100%, 0 100%)' }}
+      />
+      <div
+        ref={tiltRef}
         className="relative flex h-full w-full flex-col overflow-hidden"
         style={{
           borderRadius: radius - 2,
-          background: `linear-gradient(180deg, ${ORDER_META[card.order].primary}38 0%, #15121a 30%, #0f0d13 100%)`,
-          boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,240,210,0.08)',
+          background: 'linear-gradient(180deg, #FBF8F1 0%, #FAF6EC 55%, #F2EADA 100%)',
+          boxShadow: 'inset 0 0 0 1px rgba(169,123,58,0.22), inset 0 1px 0 rgba(255,255,255,0.6)',
+          transform: interactive ? 'perspective(600px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))' : undefined,
+          transition: 'transform 0.12s ease',
         }}
       >
+        {/* Thin Greek-key meander top frieze */}
+        <div
+          className="h-[6px] shrink-0"
+          style={{
+            backgroundImage: card.rarity === 'mythic' || card.order === 'pyrebound' ? 'var(--agora-meander-tex)' : 'var(--agora-meander-bronze)',
+            backgroundRepeat: 'repeat-x',
+            backgroundSize: '12px 6px',
+            opacity: 0.5,
+            borderBottom: '1px solid rgba(169,123,58,0.25)',
+          }}
+        />
+        {interactive && (
+          <div
+            className="pointer-events-none absolute inset-0 z-10"
+            style={{ background: 'radial-gradient(circle 140px at var(--sheen-x, 50%) var(--sheen-y, 25%), rgba(255,250,225,0.5), transparent 70%)' }}
+          />
+        )}
         {children}
       </div>
     </div>
@@ -338,9 +421,9 @@ function CountBadge({ text }: { text: string }) {
     <div
       className="absolute top-1.5 right-1.5 z-20 rounded-full border px-1.5 py-0.5 font-display text-[10px] font-bold tracking-wider shadow-md"
       style={{
-        background: full ? 'linear-gradient(180deg,#e8c97a,#a8822f)' : some ? 'rgba(20,18,25,0.92)' : 'rgba(11,10,14,0.82)',
-        borderColor: full ? '#fff1c7' : 'rgba(201,162,75,0.5)',
-        color: full ? '#1a1206' : some ? '#f3ead8' : '#8a7f6c',
+        background: full ? 'linear-gradient(180deg,#F0D49A,#C2913A)' : some ? 'rgba(251,248,241,0.95)' : 'rgba(242,234,218,0.9)',
+        borderColor: full ? '#F0D49A' : 'rgba(169,123,58,0.5)',
+        color: full ? '#3B2A1E' : some ? '#3B2A1E' : '#8A7F6C',
       }}
     >
       {text}
@@ -352,7 +435,6 @@ function CountBadge({ text }: { text: string }) {
 
 function CompactCard(props: CardViewProps): ReactElement {
   const { card, effectiveCost = card.cost, countBadge, onClick, onMouseEnter, onMouseLeave, onContextMenu, className = '', selected, disabled } = props;
-  const meta = ORDER_META[card.order];
   return (
     <div
       role={onClick ? 'button' : undefined}
@@ -361,37 +443,38 @@ function CompactCard(props: CardViewProps): ReactElement {
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       onContextMenu={onContextMenu}
-      className={`group relative flex h-9 min-w-0 items-center gap-2 overflow-hidden rounded-md border pr-2 pl-1 select-none ${onClick ? 'cursor-pointer' : ''} ${selected ? 'card-selected' : ''} ${disabled ? 'opacity-45' : ''} ${props.gilded ? 'shadow-[0_0_10px_-2px_rgba(252,211,77,0.8)]' : ''} ${className}`}
+      className={`group relative flex h-9 min-w-0 items-center gap-2 overflow-hidden rounded-md border pr-2 pl-1 select-none ${onClick ? 'cursor-pointer' : ''} ${selected ? 'card-selected' : ''} ${disabled ? 'opacity-50' : ''} ${props.gilded ? 'shadow-[0_0_10px_-2px_rgba(217,164,64,0.7)]' : ''} ${className}`}
       data-gilded={props.gilded || undefined}
       style={{
-        borderColor: props.gilded ? '#fcd34d' : card.rarity === 'mythic' ? '#c9a24b' : card.rarity === 'rare' ? 'rgba(203,213,225,0.45)' : 'rgba(201,162,75,0.2)',
-        background: `linear-gradient(90deg, ${meta.primary}55 0%, #17141c 45%, #120f16 100%)`,
+        borderColor: props.gilded ? '#D9A440' : card.rarity === 'mythic' ? '#B88A44' : card.rarity === 'rare' ? '#2E6E9E' : '#D4C6AC',
+        background: 'var(--agora-marble-tex), linear-gradient(90deg, #FBF8F1 0%, #FAF6EC 55%, #F2EADA 100%)',
+        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.6), 0 2px 6px -3px rgba(90,60,30,0.3)',
       }}
       title={`${card.name} — ${card.abilityText}`}
     >
       <LoomMedallion cost={effectiveCost} base={card.cost} sizePx={24} />
-      <div className="pointer-events-none absolute inset-y-0 right-0 w-24 opacity-35 [mask-image:linear-gradient(90deg,transparent,black)]">
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-24 opacity-30 [mask-image:linear-gradient(90deg,transparent,black)]">
         <CardArtSvg card={card} className="h-full w-full" />
       </div>
       <OrderEmblemSvg order={card.order} className="relative h-4 w-4 shrink-0" />
-      <span className={`relative min-w-0 flex-1 truncate font-display text-[12px] font-semibold ${props.gilded ? 'text-amber-200' : 'text-[#f3ead8]'}`}>
-        {props.gilded && <span className="mr-1 text-amber-300" title={GILDED_RULE_TEXT}>✦</span>}
+      <span className={`relative min-w-0 flex-1 truncate font-display text-[12px] font-semibold ${props.gilded ? 'text-[#7E5A26]' : 'text-[#3B2A1E]'}`}>
+        {props.gilded && <span className="mr-1 text-[#C2913A]" title={GILDED_RULE_TEXT}>✦</span>}
         {card.name}
       </span>
       {card.type === 'unit' ? (
-        <span className="relative shrink-0 font-display text-[11px] font-bold text-[#e8dcc0]">
-          <span className="text-orange-300">{card.power ?? 0}</span>
-          <span className="opacity-50">/</span>
-          <span className="text-green-300">{card.vitality ?? 0}</span>
+        <span className="relative shrink-0 font-display text-[11px] font-bold">
+          <span className="text-[#C0532E]">{card.power ?? 0}</span>
+          <span className="text-[#8A7F6C]">/</span>
+          <span className="text-[#2E6E9E]">{card.vitality ?? 0}</span>
         </span>
       ) : (
-        <span className="relative shrink-0 text-[9px] font-semibold tracking-wider text-sky-300/90 uppercase">Spell</span>
+        <span className="relative shrink-0 text-[9px] font-semibold tracking-wider text-[#2E6E9E] uppercase">Spell</span>
       )}
       {card.rarity !== 'common' && (
         <span className="relative h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: RARITY_TEXT[card.rarity] }} title={RARITY_LABEL[card.rarity]} />
       )}
       {countBadge && (
-        <span className="relative shrink-0 rounded bg-black/60 px-1.5 font-display text-[11px] font-bold text-amber-200">{countBadge}</span>
+        <span className="relative shrink-0 rounded bg-[rgba(242,234,218,0.9)] px-1.5 font-display text-[11px] font-bold text-[#7E5A26]">{countBadge}</span>
       )}
     </div>
   );
@@ -407,9 +490,12 @@ function HandCard(props: CardViewProps): ReactElement {
     <Frame props={props} width={128} height={172} radius={10} interactive={!!props.onClick && !props.disabled}>
       {countBadge && <CountBadge text={countBadge} />}
       {/* Art */}
-      <div className="relative h-[60px] shrink-0 overflow-hidden border-b border-black/70">
+      <div
+        className="relative h-[60px] shrink-0 overflow-hidden"
+        style={{ boxShadow: 'inset 0 0 0 2px rgba(251,248,241,0.9), inset 0 0 0 3.5px rgba(184,138,68,0.7)' }}
+      >
         <CardArtSvg card={card} className="h-full w-full" />
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[#0f0d13]/80" />
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[#FAF6EC]/50" />
       </div>
       <div className="absolute top-1 left-1 z-10 flex flex-col items-center gap-[3px]">
         <LoomMedallion cost={effectiveCost} base={card.cost} sizePx={26} />
@@ -419,9 +505,10 @@ function HandCard(props: CardViewProps): ReactElement {
       {/* Name + type */}
       <div className="-mt-2.5 flex flex-col items-center gap-[2px] px-1">
         <div
-          className={`relative z-10 w-full rounded border border-[rgba(201,162,75,0.4)] bg-[#120f16]/95 px-1 py-[1px] text-center font-display font-bold text-[#f8eed8] ${
+          className={`relative z-10 w-full rounded border px-1 py-[1px] text-center font-display font-bold text-[#3B2A1E] ${
             longName ? 'line-clamp-2 text-[10px] leading-[1.12] break-words' : 'truncate text-[11px] leading-tight'
           }`}
+          style={{ borderColor: 'rgba(169,123,58,0.45)', background: 'rgba(251,248,241,0.95)', boxShadow: '0 1px 3px rgba(90,60,30,0.2)' }}
           title={card.name}
         >
           {card.name}
@@ -430,7 +517,7 @@ function HandCard(props: CardViewProps): ReactElement {
       </div>
       {/* Ability */}
       <div className="flex min-h-0 flex-1 flex-col gap-1 px-1.5 pt-[3px] pb-1">
-        <p className={`text-center text-[9.5px] leading-[1.25] text-[#ece2cc] ${longName ? 'line-clamp-2' : 'line-clamp-3'}`} title={card.abilityText}>
+        <p className={`text-center text-[9.5px] leading-[1.25] text-[#3B2A1E] ${longName ? 'line-clamp-2' : 'line-clamp-3'}`} title={card.abilityText}>
           {card.abilityText}
         </p>
         <div className="mt-auto">
@@ -459,9 +546,12 @@ function LibraryCard(props: CardViewProps): ReactElement {
   return (
     <Frame props={props} width={184} height={264} radius={13} interactive={!!props.onClick && !props.disabled}>
       {countBadge && <CountBadge text={countBadge} />}
-      <div className="relative h-[104px] shrink-0 overflow-hidden border-b border-black/70">
+      <div
+        className="relative h-[104px] shrink-0 overflow-hidden"
+        style={{ boxShadow: 'inset 0 0 0 2px rgba(251,248,241,0.9), inset 0 0 0 3.5px rgba(184,138,68,0.7)' }}
+      >
         <CardArtSvg card={card} className="h-full w-full" />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-[#0f0d13]/85" />
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[#FAF6EC]/60" />
       </div>
       <div className="absolute top-1.5 left-1.5 z-10 flex flex-col items-center gap-1">
         <LoomMedallion cost={effectiveCost} base={card.cost} sizePx={32} />
@@ -481,7 +571,8 @@ function LibraryCard(props: CardViewProps): ReactElement {
       )}
       <div className="-mt-3.5 flex flex-col items-center gap-1 px-2">
         <div
-          className="relative z-10 w-full truncate rounded-md border border-[rgba(201,162,75,0.45)] bg-[#120f16]/95 px-1.5 py-0.5 text-center font-display text-[12.5px] leading-tight font-bold text-[#f8eed8] shadow"
+          className="relative z-10 w-full truncate rounded-md border px-1.5 py-0.5 text-center font-display text-[12.5px] leading-tight font-bold text-[#3B2A1E] shadow"
+          style={{ borderColor: 'rgba(169,123,58,0.5)', background: 'rgba(251,248,241,0.95)' }}
           title={card.name}
         >
           {card.name}
@@ -496,7 +587,7 @@ function LibraryCard(props: CardViewProps): ReactElement {
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-1 px-2 pt-1 pb-1.5">
         <KeywordBadges card={card} small />
-        <p className="line-clamp-3 text-[10px] leading-snug text-[#ece2cc]">{card.abilityText}</p>
+        <p className="line-clamp-3 text-[10px] leading-snug text-[#3B2A1E]">{card.abilityText}</p>
         <div className="mt-auto">
           <KindleStrip text={card.kindleText} small />
         </div>
@@ -516,9 +607,12 @@ function DraftCard(props: CardViewProps): ReactElement {
   return (
     <Frame props={props} maxWidth={maxWidth} flexFluid radius={12} interactive={!!props.onClick && !props.disabled}>
       {countBadge && <CountBadge text={countBadge} />}
-      <div className="relative aspect-[184/96] shrink-0 overflow-hidden border-b border-black/70">
+      <div
+        className="relative aspect-[184/96] shrink-0 overflow-hidden"
+        style={{ boxShadow: 'inset 0 0 0 2px rgba(251,248,241,0.9), inset 0 0 0 3.5px rgba(184,138,68,0.7)' }}
+      >
         <CardArtSvg card={card} className="h-full w-full" />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-[#0f0d13]/85" />
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[#FAF6EC]/60" />
         {isUnit && (
           <>
             <div className="absolute bottom-4 left-2 z-10">
@@ -538,7 +632,8 @@ function DraftCard(props: CardViewProps): ReactElement {
       {!countBadge && <OrderEmblemSvg order={card.order} className="absolute top-1.5 right-1.5 z-10 h-6 w-6 drop-shadow" />}
       <div className="-mt-3 flex flex-col items-center gap-1 px-1.5">
         <div
-          className="relative z-10 line-clamp-2 w-full rounded-md border border-[rgba(201,162,75,0.45)] bg-[#120f16]/95 px-1 py-0.5 text-center font-display text-[11.5px] leading-[1.15] font-bold break-words text-[#f8eed8] shadow"
+          className="relative z-10 line-clamp-2 w-full rounded-md border px-1 py-0.5 text-center font-display text-[11.5px] leading-[1.15] font-bold break-words text-[#3B2A1E] shadow"
+          style={{ borderColor: 'rgba(169,123,58,0.5)', background: 'rgba(251,248,241,0.95)' }}
           title={card.name}
         >
           {card.name}
@@ -553,7 +648,7 @@ function DraftCard(props: CardViewProps): ReactElement {
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-1 px-1.5 pt-1 pb-1.5">
         <KeywordBadges card={card} small />
-        <p className="text-[10px] leading-snug text-[#ece2cc]">{card.abilityText}</p>
+        <p className="text-[10px] leading-snug text-[#3B2A1E]">{card.abilityText}</p>
         <div className="mt-auto pt-0.5">
           <KindleStrip text={card.kindleText} small />
         </div>
@@ -570,9 +665,12 @@ function InspectorCard(props: CardViewProps): ReactElement {
   const narrow = maxWidth < 260;
   return (
     <Frame props={props} width="100%" maxWidth={maxWidth} radius={narrow ? 14 : 16} interactive={false}>
-      <div className="relative aspect-[280/150] shrink-0 overflow-hidden border-b border-black/70">
+      <div
+        className="relative aspect-[280/150] shrink-0 overflow-hidden"
+        style={{ boxShadow: 'inset 0 0 0 2px rgba(251,248,241,0.9), inset 0 0 0 3.5px rgba(184,138,68,0.7)' }}
+      >
         <CardArtSvg card={card} className="h-full w-full" />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-[#0f0d13]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[#FAF6EC]/60" />
         <div className="absolute top-2 left-2 flex items-center gap-2">
           <LoomMedallion cost={effectiveCost} base={card.cost} sizePx={narrow ? 32 : 38} />
           <AttunementPips card={card} unmet={attunementUnmet} pip={narrow ? 7 : 8} />
@@ -588,13 +686,13 @@ function InspectorCard(props: CardViewProps): ReactElement {
       </div>
       <div className={`flex flex-col ${narrow ? 'gap-2 p-2.5' : 'gap-2.5 p-3'}`}>
         <div>
-          <h3 className={`font-display leading-tight font-bold text-[#fbf3e0] ${narrow ? 'text-[15px]' : 'text-lg'}`}>{card.name}</h3>
+          <h3 className={`font-display leading-tight font-bold text-[#3B2A1E] ${narrow ? 'text-[15px]' : 'text-lg'}`}>{card.name}</h3>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             <TypePhasePill card={card} />
             <span className="font-display text-[10px] font-bold tracking-widest uppercase" style={{ color: RARITY_TEXT[card.rarity] }}>
               {RARITY_LABEL[card.rarity]}
             </span>
-            <span className="font-display text-[10px] font-semibold tracking-wider" style={{ color: meta.accent }}>
+            <span className="font-display text-[10px] font-semibold tracking-wider" style={{ color: meta.primary }}>
               {meta.name}
             </span>
             {card.set && card.set !== 'core' && (
@@ -605,23 +703,23 @@ function InspectorCard(props: CardViewProps): ReactElement {
             )}
           </div>
           {card.attunementReq > 0 && (
-            <p className={`mt-1 text-[11px] ${attunementUnmet ? 'text-rose-300' : 'text-[#b5a890]'}`}>
+            <p className={`mt-1 text-[11px] ${attunementUnmet ? 'text-[#9A2B1E]' : 'text-[#735844]'}`}>
               Requires {card.attunementReq} {card.order === 'unbound' ? 'total Attunement (any Orders)' : `${meta.name} Attunement`}.
             </p>
           )}
         </div>
         <KeywordBadges card={card} />
-        <div className="rounded-md border border-[rgba(201,162,75,0.25)] bg-black/35 px-2.5 py-2">
-          <div className="mb-0.5 font-display text-[9px] font-bold tracking-widest text-amber-200/80 uppercase">{isUnit ? 'Ability' : 'Spell'}</div>
-          <p className={`leading-snug text-[#f1e7d2] ${narrow ? 'text-[11.5px]' : 'text-[12.5px]'}`}>{card.abilityText}</p>
+        <div className="rounded-md border px-2.5 py-2" style={{ borderColor: 'rgba(169,123,58,0.3)', background: 'rgba(250,246,236,0.9)' }}>
+          <div className="mb-0.5 font-display text-[9px] font-bold tracking-widest text-[#A97B3A] uppercase">{isUnit ? 'Ability' : 'Spell'}</div>
+          <p className={`leading-snug text-[#3B2A1E] ${narrow ? 'text-[11.5px]' : 'text-[12.5px]'}`}>{card.abilityText}</p>
         </div>
         <KindleStrip text={card.kindleText} />
-        {card.flavorText && <p className={`font-lore leading-snug text-[#c9bca2] italic ${narrow ? 'text-[13px]' : 'text-[14px]'}`}>“{card.flavorText}”</p>}
+        {card.flavorText && <p className={`font-lore leading-snug text-[#2E6E9E] italic ${narrow ? 'text-[13px]' : 'text-[14px]'}`}>“{card.flavorText}”</p>}
         {terms.length > 0 && (
-          <div className="flex flex-col gap-1 border-t border-[rgba(201,162,75,0.18)] pt-2">
+          <div className="flex flex-col gap-1 border-t pt-2" style={{ borderColor: 'rgba(169,123,58,0.25)' }}>
             {terms.map(([term, def]) => (
-              <p key={term} className="text-[10.5px] leading-snug text-[#b5a890]">
-                <span className="font-semibold text-[#e8dcc0]">{term}:</span> {def}
+              <p key={term} className="text-[10.5px] leading-snug text-[#735844]">
+                <span className="font-semibold text-[#3B2A1E]">{term}:</span> {def}
               </p>
             ))}
           </div>

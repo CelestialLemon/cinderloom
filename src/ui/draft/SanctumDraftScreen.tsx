@@ -1,5 +1,7 @@
 // Cinderloom — Sanctum Draft: choose an Order pairing, take 12 pair picks,
 // and walk straight into battle with a guaranteed-legal 24-card deck.
+// Sunstone Agora: a sunlit travertine-mosaic hall with pedimented marble
+// draft pedestals and a carved side-ledger of drafted cards & cost curve.
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
   DECK_SIZE,
@@ -47,16 +49,16 @@ function CostCurve({ cards, height = 72 }: { cards: readonly CardDef[]; height?:
     <div className="flex items-end gap-1.5" style={{ height: height + 30 }}>
       {curve.map((n, i) => (
         <div key={i} className="flex flex-1 flex-col items-center gap-0.5">
-          <span className="text-[10px] font-semibold text-[#cfc3aa]">{n || ''}</span>
+          <span className="text-[10px] font-semibold text-[#735844]">{n || ''}</span>
           <div
             className="w-full rounded-t-sm transition-all duration-300"
             style={{
               height: Math.max(2, (n / max) * height),
-              background: n ? 'linear-gradient(180deg,#67e8f9,#0e7490)' : 'rgba(255,255,255,0.06)',
-              boxShadow: n ? '0 0 10px -3px rgba(103,232,249,0.7)' : undefined,
+              background: n ? 'linear-gradient(180deg,#D66A43,#C0532E)' : 'rgba(205,189,158,0.4)',
+              boxShadow: n ? '0 0 8px -2px rgba(192,83,46,0.6)' : undefined,
             }}
           />
-          <span className="font-display text-[10px] text-[#8a7f6c]">{CURVE_BUCKETS[i]}</span>
+          <span className="font-display text-[10px] text-[#8A7F6C]">{CURVE_BUCKETS[i]}</span>
         </div>
       ))}
     </div>
@@ -68,19 +70,19 @@ function OrderSplit({ cards }: { cards: readonly CardDef[] }) {
   for (const c of cards) counts.set(c.order, (counts.get(c.order) ?? 0) + 1);
   const total = cards.length || 1;
   const entries = [...counts.entries()].sort((a, b) => b[1] - a[1]);
-  if (entries.length === 0) return <div className="h-2 rounded-full bg-white/5" />;
+  if (entries.length === 0) return <div className="h-2 rounded-full" style={{ background: 'rgba(205,189,158,0.45)' }} />;
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex h-2 overflow-hidden rounded-full bg-white/5">
+      <div className="flex h-2 overflow-hidden rounded-full" style={{ background: 'rgba(205,189,158,0.45)' }}>
         {entries.map(([o, n]) => (
           <div key={o} style={{ width: `${(n / total) * 100}%`, background: ORDER_META[o].primary }} title={`${ORDER_META[o].name}: ${n}`} />
         ))}
       </div>
       <div className="flex flex-wrap gap-x-3 gap-y-1">
         {entries.map(([o, n]) => (
-          <span key={o} className="flex items-center gap-1 text-[11px] text-[#cfc3aa]">
+          <span key={o} className="flex items-center gap-1 text-[11px] text-[#735844]">
             <OrderEmblemSvg order={o} className="h-3.5 w-3.5" />
-            {ORDER_META[o].name} <span className="font-semibold text-[#f3ead8]">{n}</span>
+            {ORDER_META[o].name} <span className="font-semibold text-[#3B2A1E]">{n}</span>
           </span>
         ))}
       </div>
@@ -112,13 +114,13 @@ function TopBar({ title, subtitle, onBack, onOpenRules, backLabel }: { title: st
             soundEngine.play('uiClick');
             onBack();
           }}
-          className="btn-brass rounded-full px-3 py-1.5 text-[13px] font-semibold"
+          className="agora-btn-marble rounded-full px-3 py-1.5 text-[13px]"
         >
           ‹ {backLabel}
         </button>
         <div>
           <h1 className="font-display text-2xl leading-none font-bold tracking-wider text-gilded">{title}</h1>
-          {subtitle && <p className="mt-1 font-lore text-[14px] text-[#a89d86] italic">{subtitle}</p>}
+          {subtitle && <p className="mt-1 font-lore text-[14px] text-[#735844] italic">{subtitle}</p>}
         </div>
       </div>
       <button
@@ -127,7 +129,7 @@ function TopBar({ title, subtitle, onBack, onOpenRules, backLabel }: { title: st
           soundEngine.play('uiClick');
           onOpenRules();
         }}
-        className="btn-brass rounded-full px-4 py-1.5 font-display text-[13px] font-semibold"
+        className="agora-btn-bronze rounded-full px-4 py-1.5 text-[13px]"
       >
         <span className="inline-flex items-center gap-1.5">
           <ScrollIcon className="h-4 w-4" />
@@ -144,10 +146,10 @@ function ChooseOrders({ onPick }: { onPick: (p: DraftPreset) => void }) {
   const presets = getSuggestedOrderPairs();
   return (
     <div className="flex animate-rise-in flex-col gap-5">
-      <div className="panel-brass flex flex-col items-center gap-3 rounded-2xl p-5 text-center sm:flex-row sm:text-left">
+      <div className="agora-panel flex flex-col items-center gap-3 rounded-2xl p-5 text-center sm:flex-row sm:text-left">
         <div className="flex-1">
-          <h2 className="font-display text-lg font-bold text-[#fbf3e0]">Choose your Orders</h2>
-          <p className="text-[13px] text-[#b5a890]">
+          <h2 className="font-display text-lg font-bold text-[#3B2A1E]">Choose your Orders</h2>
+          <p className="text-[13px] text-[#735844]">
             Each of the {DRAFT_ROUNDS} rounds offers three pairs of cards from your Orders plus Unbound. Pick one pair per round — {DECK_SIZE} cards, always
             legal. Rounds {DRAFT_MYTHIC_ROUNDS.join(' and ')} are Mythic Convergences.
           </p>
@@ -155,7 +157,7 @@ function ChooseOrders({ onPick }: { onPick: (p: DraftPreset) => void }) {
         <button
           type="button"
           onClick={() => onPick(presets[Math.floor(Math.random() * presets.length)]!)}
-          className="btn-ember inline-flex shrink-0 items-center gap-2 rounded-xl px-6 py-2.5 font-display font-bold tracking-wider"
+          className="agora-btn-terracotta inline-flex shrink-0 items-center gap-2 rounded-xl px-6 py-2.5 font-bold tracking-wider"
         >
           <DiceIcon className="h-5 w-5" />
           Fate’s Choice (Random)
@@ -167,23 +169,20 @@ function ChooseOrders({ onPick }: { onPick: (p: DraftPreset) => void }) {
             key={p.id}
             type="button"
             onClick={() => onPick(p)}
-            className="group relative flex flex-col items-center gap-2 overflow-hidden rounded-2xl border border-[rgba(201,162,75,0.22)] p-4 text-center transition-all duration-150 hover:-translate-y-1 hover:border-amber-300/70 hover:shadow-[0_0_26px_-8px_rgba(232,201,122,0.8)]"
-            style={{
-              background: `linear-gradient(160deg, ${ORDER_META[p.orders[0]].primary}33, #141219 55%, ${ORDER_META[p.orders[1] ?? p.orders[0]].primary}22)`,
-            }}
+            className="agora-panel group relative flex flex-col items-center gap-2 overflow-hidden rounded-2xl p-4 text-center transition-all duration-150 hover:-translate-y-1 hover:border-[#B88A44] hover:shadow-[0_0_22px_-8px_rgba(194,145,58,0.7)]"
           >
             <div className="flex -space-x-3">
               {p.orders.map((o) => (
                 <OrderEmblemSvg key={o} order={o} className="h-14 w-14 drop-shadow-lg transition-transform group-hover:scale-105" />
               ))}
             </div>
-            <div className="font-display text-[15px] font-bold text-[#fbf3e0]">{p.name}</div>
+            <div className="font-display text-[15px] font-bold text-[#3B2A1E]">{p.name}</div>
             <div className="flex flex-wrap justify-center gap-1">
               {p.orders.map((o) => (
                 <OrderPill key={o} order={o} size="xs" />
               ))}
             </div>
-            <p className="font-lore text-[13.5px] leading-snug text-[#c9bca2] italic">{p.tagline}</p>
+            <p className="font-lore text-[13.5px] leading-snug text-[#735844] italic">{p.tagline}</p>
           </button>
         ))}
       </div>
@@ -197,24 +196,24 @@ function DeckTracker({ ids, title, compact }: { ids: readonly string[]; title: s
   const defs = ids.map(getCard);
   const groups = groupDeck(ids);
   return (
-    <aside className={`panel-brass flex min-h-0 flex-col rounded-2xl ${compact ? 'gap-3 p-3' : 'gap-4 p-4'}`}>
+    <aside className={`agora-panel flex min-h-0 flex-col rounded-2xl ${compact ? 'gap-3 p-3' : 'gap-4 p-4'}`}>
       <div className="flex items-baseline justify-between">
-        <h3 className="font-display text-[13px] font-bold tracking-widest text-amber-200/90 uppercase">{title}</h3>
-        <span className="font-display text-lg font-bold text-[#fbf3e0]">
+        <h3 className="font-display text-[13px] font-bold tracking-widest text-[#A97B3A] uppercase">{title}</h3>
+        <span className="font-display text-lg font-bold text-[#3B2A1E]">
           {ids.length}
-          <span className="text-[13px] text-[#8a7f6c]"> / {DECK_SIZE}</span>
+          <span className="text-[13px] text-[#8A7F6C]"> / {DECK_SIZE}</span>
         </span>
       </div>
       <div>
-        <div className="mb-1 text-[10px] font-semibold tracking-widest text-[#8a7f6c] uppercase">Loom Cost Curve</div>
+        <div className="mb-1 text-[10px] font-semibold tracking-widest text-[#8A7F6C] uppercase">Loom Cost Curve</div>
         <CostCurve cards={defs} height={compact ? 40 : 56} />
       </div>
       <div>
-        <div className="mb-1 text-[10px] font-semibold tracking-widest text-[#8a7f6c] uppercase">Order Split</div>
+        <div className="mb-1 text-[10px] font-semibold tracking-widest text-[#8A7F6C] uppercase">Order Split</div>
         <OrderSplit cards={defs} />
       </div>
       <div className={`flex min-h-0 flex-col gap-1 overflow-y-auto pr-1 ${compact ? 'flex-1' : 'max-h-[44vh]'}`}>
-        {groups.length === 0 && <p className="font-lore text-[14px] text-[#8a7f6c] italic">Your picks will gather here.</p>}
+        {groups.length === 0 && <p className="font-lore text-[14px] text-[#8A7F6C] italic">Your picks will gather here.</p>}
         {groups.map(([def, n]) => (
           <CardView key={def.id} card={def} size="compact" countBadge={n > 1 ? `×${n}` : undefined} className="animate-fade-in" />
         ))}
@@ -231,34 +230,34 @@ function Drafting({ draft, onPick, onRestart }: { draft: DraftState; onPick: (i:
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_244px]">
       <div className="flex min-w-0 flex-col gap-3">
-        <div className="panel-brass flex flex-col gap-2.5 rounded-2xl px-4 py-3">
+        <div className="agora-panel flex flex-col gap-2.5 rounded-2xl px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="font-display text-lg font-bold text-[#fbf3e0]">
-                Round {draft.round} <span className="text-[#8a7f6c]">/ {draft.totalRounds}</span>
+              <span className="font-display text-lg font-bold text-[#3B2A1E]">
+                Round {draft.round} <span className="text-[#8A7F6C]">/ {draft.totalRounds}</span>
               </span>
               {draft.orders.map((o) => (
                 <OrderPill key={o} order={o} size="sm" />
               ))}
               <OrderPill order="unbound" size="sm" />
             </div>
-            <button type="button" onClick={onRestart} className="text-[12px] text-[#8a7f6c] underline-offset-2 hover:text-[#f3ead8] hover:underline">
+            <button type="button" onClick={onRestart} className="text-[12px] text-[#8A7F6C] underline-offset-2 hover:text-[#3B2A1E] hover:underline">
               Restart draft
             </button>
           </div>
-          <div className="relative h-2.5 overflow-hidden rounded-full bg-black/50 ring-1 ring-[rgba(201,162,75,0.25)]">
+          <div className="relative h-2.5 overflow-hidden rounded-full ring-1" style={{ background: 'rgba(205,189,158,0.5)', boxShadow: 'inset 0 1px 2px rgba(59,42,30,0.2)' }}>
             <div
               className="h-full rounded-full transition-all duration-500"
-              style={{ width: `${progress}%`, background: 'linear-gradient(90deg,#c9a24b,#fb923c)', boxShadow: '0 0 12px rgba(249,115,22,0.6)' }}
+              style={{ width: `${progress}%`, background: 'linear-gradient(90deg,#C2913A,#C0532E)', boxShadow: '0 0 10px rgba(192,83,46,0.5)' }}
             />
             {DRAFT_MYTHIC_ROUNDS.map((r) => (
-              <span key={r} className="absolute top-0 h-full w-0.5 bg-amber-200/70" style={{ left: `${(r / draft.totalRounds) * 100}%` }} title={`Mythic round ${r}`} />
+              <span key={r} className="absolute top-0 h-full w-0.5 bg-[#C2913A]" style={{ left: `${(r / draft.totalRounds) * 100}%` }} title={`Mythic round ${r}`} />
             ))}
           </div>
           {mythic && (
             <div
-              className="flex animate-pop-in items-center justify-center gap-2 rounded-lg border border-amber-200/70 py-1.5 font-display text-[14px] font-bold tracking-[0.16em] text-[#2a1a04] uppercase shadow-[0_0_28px_-4px_rgba(252,211,77,0.85)] card-mythic"
-              style={{ background: 'linear-gradient(90deg,#a8822f,#fde68a 35%,#fff1c7 50%,#fde68a 65%,#a8822f)' }}
+              className="flex animate-pop-in items-center justify-center gap-2 rounded-lg border border-[#C2913A] py-1.5 font-display text-[14px] font-bold tracking-[0.16em] text-[#3B2A1E] uppercase shadow-[0_0_22px_-4px_rgba(194,145,58,0.7)] card-mythic"
+              style={{ background: 'linear-gradient(90deg,#C2913A,#F7E4B4 35%,#FFF6EA 50%,#F7E4B4 65%,#C2913A)' }}
             >
               <SparkIcon className="h-3.5 w-3.5" />
               <span>
@@ -274,13 +273,10 @@ function Drafting({ draft, onPick, onRestart }: { draft: DraftState; onPick: (i:
             {draft.options.map((pair, i) => (
               <div
                 key={`${pair[0]}-${pair[1]}-${i}`}
-                className="group relative flex min-w-0 animate-rise-in flex-col items-center gap-2 rounded-2xl border border-[rgba(201,162,75,0.25)] p-2.5 transition-all hover:border-amber-300/70 hover:shadow-[0_0_30px_-10px_rgba(232,201,122,0.9)]"
-                style={{
-                  animationDelay: `${i * 70}ms`,
-                  background: 'radial-gradient(ellipse 80% 60% at 50% 100%, rgba(201,162,75,0.14), transparent 70%), linear-gradient(180deg,#1c1822,#121016)',
-                }}
+                className="agora-shrine-temple group relative flex min-w-0 animate-rise-in flex-col items-center gap-2 rounded-2xl p-2.5 transition-all hover:border-[#B88A44] hover:shadow-[0_0_26px_-10px_rgba(194,145,58,0.8)]"
+                style={{ animationDelay: `${i * 70}ms` }}
               >
-                <div className="font-display text-[11px] font-bold tracking-[0.2em] text-amber-200/70 uppercase">Pedestal {['I', 'II', 'III'][i]}</div>
+                <div className="font-display text-[11px] font-bold tracking-[0.2em] text-[#A97B3A] uppercase">Pedestal {['I', 'II', 'III'][i]}</div>
                 <div className="flex w-full flex-1 items-stretch justify-center gap-1.5">
                   {pair.map((id, j) => {
                     const def = getCard(id);
@@ -296,11 +292,11 @@ function Drafting({ draft, onPick, onRestart }: { draft: DraftState; onPick: (i:
                     );
                   })}
                 </div>
-                <div className="h-1 w-3/4 rounded-full bg-gradient-to-r from-transparent via-amber-400/40 to-transparent" />
+                <div className="h-1 w-3/4 rounded-full bg-gradient-to-r from-transparent via-[#C2913A]/50 to-transparent" />
                 <button
                   type="button"
                   onClick={() => onPick(i as 0 | 1 | 2)}
-                  className="btn-ember w-full max-w-[240px] rounded-lg py-1.5 font-display text-[14px] font-bold tracking-wider"
+                  className="agora-btn-terracotta w-full max-w-[240px] rounded-lg py-1.5 text-[14px] font-bold tracking-wider"
                 >
                   Choose Pair
                 </button>
@@ -308,14 +304,14 @@ function Drafting({ draft, onPick, onRestart }: { draft: DraftState; onPick: (i:
             ))}
           </div>
         )}
-        <p className="text-center text-[12px] text-[#8a7f6c]">Hover a card to inspect it. Click a card or “Choose Pair” to draft both.</p>
+        <p className="text-center text-[12px] text-[#8A7F6C]">Hover a card to inspect it. Click a card or “Choose Pair” to draft both.</p>
       </div>
 
       {/* Drafted Deck rail — the hover inspector floats over it so the layout never shifts. */}
       <div className="relative flex min-h-0 flex-col lg:sticky lg:top-4 lg:max-h-[calc(100vh-7rem)] lg:self-start" data-testid="draft-rail">
         <DeckTracker ids={draft.pickedCardIds} title="Drafted Deck" compact />
         {hovered ? (
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex animate-fade-in justify-center drop-shadow-[0_12px_30px_rgba(0,0,0,0.85)]">
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex animate-fade-in justify-center drop-shadow-[0_12px_30px_rgba(59,42,30,0.35)]">
             <CardView card={hovered} size="inspector" maxWidth={244} />
           </div>
         ) : null}
@@ -355,11 +351,11 @@ function Complete({
 
   return (
     <div className="grid animate-rise-in gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="panel-brass flex flex-col gap-4 rounded-2xl p-5">
+      <div className="agora-panel flex flex-col gap-4 rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-xl font-bold text-gilded">Draft Complete</h2>
-            <p className="text-[13px] text-[#b5a890]">
+            <p className="text-[13px] text-[#735844]">
               {defs.length} cards · {units} units · {defs.length - units} spells
             </p>
           </div>
@@ -371,11 +367,11 @@ function Complete({
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <div className="mb-1 text-[10px] font-semibold tracking-widest text-[#8a7f6c] uppercase">Loom Cost Curve</div>
+            <div className="mb-1 text-[10px] font-semibold tracking-widest text-[#8A7F6C] uppercase">Loom Cost Curve</div>
             <CostCurve cards={defs} />
           </div>
           <div>
-            <div className="mb-1 text-[10px] font-semibold tracking-widest text-[#8a7f6c] uppercase">Order Split</div>
+            <div className="mb-1 text-[10px] font-semibold tracking-widest text-[#8A7F6C] uppercase">Order Split</div>
             <OrderSplit cards={defs} />
           </div>
         </div>
@@ -400,20 +396,20 @@ function Complete({
 
       <div className="flex flex-col gap-4">
         {onBeginTrial ? (
-          <div className="panel-brass flex flex-col gap-3 rounded-2xl p-4">
-            <h3 className="font-display text-[13px] font-bold tracking-widest text-amber-200/90 uppercase">Sanctum Trial</h3>
-            <p className="text-[13px] leading-snug text-[#cfc3aa]">
+          <div className="agora-panel flex flex-col gap-3 rounded-2xl p-4">
+            <h3 className="font-display text-[13px] font-bold tracking-widest text-[#A97B3A] uppercase">Sanctum Trial</h3>
+            <p className="text-[13px] leading-snug text-[#735844]">
               Take this deck up the ladder: five bouts, Boons after every win, one Ember of Second Chance.
             </p>
             <div className="flex justify-center -space-x-3">
               {['vaelen', 'sera', 'oren', 'malakor'].map((id) => (
-                <WardenPortraitSvg key={id} warden={id} className="h-12 w-12 rounded-full border border-amber-200/30" />
+                <WardenPortraitSvg key={id} warden={id} className="h-12 w-12 rounded-full border border-[#C9B896]" />
               ))}
             </div>
             <button
               type="button"
               onClick={() => onBeginTrial(name.trim() || `${presetName(draft)} Draft`)}
-              className="btn-ember mt-1 inline-flex items-center justify-center gap-2 rounded-xl px-3 py-3 font-display text-[14px] font-bold tracking-wide uppercase"
+              className="agora-btn-terracotta mt-1 inline-flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-[14px] font-bold tracking-wide uppercase"
               data-testid="draft-begin-trial"
             >
               <SwordIcon className="h-4 w-4" />
@@ -421,8 +417,8 @@ function Complete({
             </button>
           </div>
         ) : (
-        <div className="panel-brass flex flex-col gap-3 rounded-2xl p-4">
-          <h3 className="font-display text-[13px] font-bold tracking-widest text-amber-200/90 uppercase">Choose Your Warden</h3>
+        <div className="agora-panel flex flex-col gap-3 rounded-2xl p-4">
+          <h3 className="font-display text-[13px] font-bold tracking-widest text-[#A97B3A] uppercase">Choose Your Warden</h3>
           <div className="grid grid-cols-2 gap-2">
             {WARDENS.map((w) => {
               const sel = w.id === wardenId;
@@ -437,11 +433,11 @@ function Complete({
                   }}
                   aria-pressed={sel}
                   className={`flex flex-col items-center gap-1 rounded-xl border p-2 text-center transition-all ${
-                    sel ? 'border-amber-300/90 bg-amber-500/10 shadow-[0_0_20px_-6px_rgba(232,201,122,0.8)]' : 'border-white/10 bg-black/25 hover:border-[rgba(201,162,75,0.5)]'
+                    sel ? 'border-[#C2913A] bg-[#F7E09E]/30 shadow-[0_0_18px_-6px_rgba(194,145,58,0.7)]' : 'border-[#D9CCB3] bg-[#FBF8F1]/70 hover:border-[#B88A44]'
                   }`}
                 >
                   <WardenPortraitSvg warden={w.id} className="h-16 w-16 rounded-lg" />
-                  <span className="font-display text-[12px] leading-tight font-bold text-[#fbf3e0]">{w.name}</span>
+                  <span className="font-display text-[12px] leading-tight font-bold text-[#3B2A1E]">{w.name}</span>
                   <span className="rounded-full px-2 py-0.5 font-display text-[9px] font-bold tracking-wider uppercase" style={{ color: tier.color, background: tier.bg }}>
                     {tier.label}
                   </span>
@@ -452,7 +448,7 @@ function Complete({
           <button
             type="button"
             onClick={() => onStart(name.trim() || `${presetName(draft)} Draft`, wardenId)}
-            className="btn-ember mt-1 inline-flex items-center justify-center gap-2 rounded-xl px-3 py-3 font-display text-[14px] font-bold tracking-wide uppercase"
+            className="agora-btn-terracotta mt-1 inline-flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-[14px] font-bold tracking-wide uppercase"
           >
             <SwordIcon className="h-4 w-4" />
             Enter Battle with Drafted Deck
@@ -460,14 +456,14 @@ function Complete({
         </div>
         )}
 
-        <div className="panel-brass flex flex-col gap-2 rounded-2xl p-4">
-          <h3 className="font-display text-[13px] font-bold tracking-widest text-amber-200/90 uppercase">Save to Workshop</h3>
+        <div className="agora-panel flex flex-col gap-2 rounded-2xl p-4">
+          <h3 className="font-display text-[13px] font-bold tracking-widest text-[#A97B3A] uppercase">Save to Workshop</h3>
           <div className="flex gap-2">
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={40}
-              className="min-w-0 flex-1 rounded-lg border border-[rgba(201,162,75,0.3)] bg-black/40 px-3 py-2 text-[14px] text-[#f3ead8] outline-none focus:border-amber-300/70"
+              className="min-w-0 flex-1 rounded-lg border border-[#D4C6AC] bg-[#FAF6EC] px-3 py-2 text-[14px] text-[#3B2A1E] outline-none focus:border-[#B88A44]"
               placeholder="Deck name"
               aria-label="Deck name"
             />
@@ -477,18 +473,18 @@ function Complete({
                 onSave(name.trim() || `${presetName(draft)} Draft`);
                 setSavedAt(Date.now());
               }}
-              className="btn-brass inline-flex shrink-0 items-center gap-1.5 rounded-lg px-4 py-2 text-[13px] font-semibold"
+              className="agora-btn-bronze inline-flex shrink-0 items-center gap-1.5 rounded-lg px-4 py-2 text-[13px] font-semibold"
             >
               <SaveIcon className="h-4 w-4" />
               Save
             </button>
           </div>
           {savedAt !== null && (
-            <div className="animate-pop-in rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-[12.5px] text-emerald-100">
+            <div className="animate-pop-in rounded-lg border border-[#6B7A3A]/50 bg-[#EAF0D8] px-3 py-2 text-[12.5px] text-[#4A5624]">
               ✓ Saved — find it under <b>Saved Decks</b> in the hub and the Workshop.
             </div>
           )}
-          <button type="button" onClick={onRestart} className="mt-1 self-start text-[12px] text-[#8a7f6c] hover:text-[#f3ead8] hover:underline">
+          <button type="button" onClick={onRestart} className="mt-1 self-start text-[12px] text-[#8A7F6C] hover:text-[#3B2A1E] hover:underline">
             Draft again
           </button>
         </div>
