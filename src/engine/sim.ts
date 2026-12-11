@@ -9,9 +9,10 @@
 
 import { chooseAiAction, chooseAiMulligan } from './ai';
 import { STARTER_DECKS, WARDENS, type WardenTier } from './decks';
-import { applyAction, createGame, isLegalAction } from './rules';
+import { applyAction, createGame, getCardCost, getLegalActions, isLegalAction } from './rules';
 import { getCard } from './cards';
-import type { GameEvent, GameState, PlayerIndex, RadianceSource } from './types';
+import { findUnit } from './effects';
+import type { GameAction, GameEvent, GameState, PlayerIndex, RadianceSource } from './types';
 
 export const SIM_TURN_LIMIT = 50;
 const MAX_ACTIONS_PER_TURN = 200;
@@ -20,6 +21,8 @@ export interface MatchSide {
   label: string;
   deck: string[];
   tier: WardenTier;
+  /** Play this seat with a scripted bot instead of the search AI (`tier` is then ignored). */
+  bot?: BotKind;
   /** Stable deck key for per-deck aggregation (defaults to `label`). */
   deckId?: string;
 }
@@ -95,7 +98,7 @@ function recordEvents(stats: [SideStats, SideStats], state: GameState, events: r
   }
 }
 
-export type MatchCategory = 'starter-vs-warden' | 'mirror' | 'skill-gap';
+export type MatchCategory = 'starter-vs-warden' | 'mirror' | 'skill-gap' | 'bot-matrix';
 
 export interface MatchSpec {
   category: MatchCategory;
@@ -115,7 +118,8 @@ export interface MatchResult {
   timedOut: boolean;
   aiCalls: number;
   aiTimeMs: number;
-  aiTimeByTier: Partial<Record<WardenTier, { calls: number; ms: number }>>;
+  aiMaxMs: number;
+  aiTimeByTier: Partial<Record<WardenTier, { calls: number; ms: number; maxMs: number }>>;
   stats: [SideStats, SideStats];
 }
 
@@ -132,6 +136,7 @@ export function simulateMatch(spec: MatchSpec, turnLimit = SIM_TURN_LIMIT): Matc
     timedOut: false,
     aiCalls: 0,
     aiTimeMs: 0,
+    aiMaxMs: 0,
     aiTimeByTier: {},
     stats: [emptySideStats(), emptySideStats()],
   };
@@ -142,7 +147,7 @@ export function simulateMatch(spec: MatchSpec, turnLimit = SIM_TURN_LIMIT): Matc
       playerNames: [spec.sides[0].label, spec.sides[1].label],
     });
     for (const p of [0, 1] as const) {
-      const swap = chooseAiMulligan(s, p, spec.sides[p].tier);
+      const swap = spec.sides[p].bot ? [] : chooseAiMulligan(s, p, spec.sides[p].tier);
       s = applyAction(s, { type: 'mulligan', playerIndex: p, cardInstanceIds: swap }).state;
     }
     let actionsThisTurn = 0;
@@ -153,14 +158,20 @@ export function simulateMatch(spec: MatchSpec, turnLimit = SIM_TURN_LIMIT): Matc
         break;
       }
       const side = spec.sides[s.activePlayer];
-      const t0 = now();
-      const action = chooseAiAction(s, side.tier, spec.seed + s.turnNumber * 31 + actionsThisTurn);
-      const dt = now() - t0;
-      result.aiCalls++;
-      result.aiTimeMs += dt;
-      const bucket = (result.aiTimeByTier[side.tier] ??= { calls: 0, ms: 0 });
-      bucket.calls++;
-      bucket.ms += dt;
+      let action: GameAction;
+      if (side.bot) action = chooseBotAction(s, side.bot);
+      else {
+        const t0 = now();
+        action = chooseAiAction(s, side.tier, spec.seed + s.turnNumber * 31 + actionsThisTurn);
+        const dt = now() - t0;
+        result.aiCalls++;
+        result.aiTimeMs += dt;
+        result.aiMaxMs = Math.max(result.aiMaxMs, dt);
+        const bucket = (result.aiTimeByTier[side.tier] ??= { calls: 0, ms: 0, maxMs: 0 });
+        bucket.calls++;
+        bucket.ms += dt;
+        bucket.maxMs = Math.max(bucket.maxMs, dt);
+      }
       if (!isLegalAction(s, action)) {
         result.illegalActions++;
         throw new Error(`Illegal AI action on turn ${s.turnNumber}: ${JSON.stringify(action)}`);
@@ -185,6 +196,124 @@ export function simulateMatch(spec: MatchSpec, turnLimit = SIM_TURN_LIMIT): Matc
     result.error = e instanceof Error ? e.message : String(e);
   }
   return result;
+}
+
+
+// ---------------------------------------------------------------- scripted bots
+//
+// Deliberately naive, deterministic opponents for adversarial AI testing. Each
+// is a pure function of the state and always returns an action from
+// getLegalActions(state). They keep their opening hand.
+//
+//   rush     Kindle a spare card, deploy every affordable unit (cheapest first)
+//            into an open Vanguard slot (Shrines with no enemy Vanguard first),
+//            Claim with every Vanguard that can. Never Strikes, never casts spells.
+//   wall     Kindle a spare card, deploy units by Vitality (highest first) into
+//            Sanctum slots first, then Vanguard slots. Units never act.
+//   kindler  Kindle the cheapest card every turn, then play the most expensive
+//            affordable card again and again; units Claim, else Strike.
+//   blitz    A sharper rush, closer to how a person plays it: Kindle only a card
+//            it cannot cast, fill open Vanguards (then Sanctums behind them),
+//            Claim with every Vanguard that can and Strike with the rest.
+
+export type BotKind = 'rush' | 'wall' | 'kindler' | 'blitz';
+export const BOT_KINDS: readonly BotKind[] = ['rush', 'wall', 'kindler', 'blitz'];
+
+type PlayUnit = Extract<GameAction, { type: 'play_unit' }>;
+type PlaySpell = Extract<GameAction, { type: 'play_spell' }>;
+
+const handCardId = (s: GameState, instanceId: string): string =>
+  s.players[s.activePlayer].hand.find((c) => c.instanceId === instanceId)?.cardId ?? '';
+
+/** Stable sort helper: lowest key first, ties keep legal-action order. */
+function byKey<T>(items: T[], key: (t: T) => number): T[] {
+  return items.map((t, i) => ({ t, i, k: key(t) })).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.t);
+}
+
+/** Kindle when the hand has a spare card; `pick` orders candidates (lowest key is kindled). */
+function botKindle(s: GameState, legal: GameAction[], key: (cardId: string) => number, minHand: number): GameAction | null {
+  if (s.players[s.activePlayer].hand.length < minHand) return null;
+  const kindles = legal.filter((a): a is Extract<GameAction, { type: 'kindle' }> => a.type === 'kindle');
+  return byKey(kindles, (a) => key(handCardId(s, a.cardInstanceId)))[0] ?? null;
+}
+
+/** Prefer enemy targets for anything that can hit the enemy. */
+function preferEnemyTarget(s: GameState, a: PlayUnit | PlaySpell): number {
+  const id = a.type === 'play_unit' ? a.targetId : a.target?.kind === 'unit' ? a.target.unitId : undefined;
+  if (!id) return 0;
+  const def = getCard(handCardId(s, a.cardInstanceId));
+  const enemy = findUnit(s, id)?.owner !== s.activePlayer;
+  return def.target?.kind === 'unit' && def.target.side === 'friendly' ? 0 : enemy ? 0 : 1;
+}
+
+function rushBot(s: GameState, legal: GameAction[]): GameAction {
+  const me = s.activePlayer;
+  const foe = s.players[me === 0 ? 1 : 0];
+  // Kindle spells first, then the most expensive card.
+  const k = botKindle(s, legal, (id) => (getCard(id).type === 'spell' ? -100 : -getCard(id).cost), 2);
+  if (k) return k;
+  const deploys = legal.filter((a): a is PlayUnit => a.type === 'play_unit' && a.slot === 'vanguard');
+  const d = byKey(deploys, (a) => getCardCost(s, handCardId(s, a.cardInstanceId)) * 10 + (foe.board[a.shrine].vanguard ? 1 : 0) + preferEnemyTarget(s, a) * 5)[0];
+  if (d) return d;
+  const claim = legal.find((a) => a.type === 'claim');
+  return claim ?? { type: 'end_turn' };
+}
+
+function wallBot(s: GameState, legal: GameAction[]): GameAction {
+  const vit = (id: string) => (getCard(id).type === 'unit' ? getCard(id).vitality ?? 0 : -1);
+  // Kindle spells first, then the lowest-Vitality unit.
+  const k = botKindle(s, legal, (id) => vit(id), 2);
+  if (k) return k;
+  const deploys = legal.filter((a): a is PlayUnit => a.type === 'play_unit');
+  const d = byKey(deploys, (a) => -vit(handCardId(s, a.cardInstanceId)) * 10 + (a.slot === 'sanctum' ? 0 : 5) + preferEnemyTarget(s, a))[0];
+  return d ?? { type: 'end_turn' };
+}
+
+function kindlerBot(s: GameState, legal: GameAction[]): GameAction {
+  const k = botKindle(s, legal, (id) => getCard(id).cost, 1);
+  if (k) return k;
+  const plays = legal.filter((a): a is PlayUnit | PlaySpell => a.type === 'play_unit' || a.type === 'play_spell');
+  const p = byKey(plays, (a) => -getCardCost(s, handCardId(s, a.cardInstanceId)) * 10 + (a.type === 'play_unit' && a.slot === 'sanctum' ? 1 : 0) + preferEnemyTarget(s, a) * 2)[0];
+  if (p) return p;
+  const claim = legal.find((a) => a.type === 'claim');
+  if (claim) return claim;
+  const strike = legal.find((a) => a.type === 'strike');
+  return strike ?? { type: 'end_turn' };
+}
+
+function blitzBot(s: GameState, legal: GameAction[]): GameAction {
+  const me = s.activePlayer;
+  const p = s.players[me];
+  const foe = s.players[me === 0 ? 1 : 0];
+  const castable = (id: string) => getCardCost(s, id) <= p.currentLoom && legal.some((a) => (a.type === 'play_unit' || a.type === 'play_spell') && handCardId(s, a.cardInstanceId) === id);
+  if (!p.hasKindledThisTurn && p.hand.some((c) => !castable(c.cardId))) {
+    const k = botKindle(s, legal, (id) => (castable(id) ? 1000 : 0) + (getCard(id).type === 'spell' ? -100 : -getCard(id).cost), 1);
+    if (k) return k;
+  }
+  const deploys = legal.filter((a): a is PlayUnit => a.type === 'play_unit');
+  const d = byKey(deploys, (a) => {
+    const cost = getCardCost(s, handCardId(s, a.cardInstanceId));
+    const slot = a.slot === 'vanguard' ? (foe.board[a.shrine].vanguard ? 1 : 0) : p.board[a.shrine].vanguard ? 2 : 3;
+    return slot * 100 + cost * 10 + preferEnemyTarget(s, a) * 5;
+  })[0];
+  if (d) return d;
+  const claim = legal.find((a) => a.type === 'claim');
+  if (claim) return claim;
+  const strike = legal.find((a) => a.type === 'strike');
+  return strike ?? { type: 'end_turn' };
+}
+
+/** The scripted bot's next action. Always one of getLegalActions(state). */
+export function chooseBotAction(state: GameState, bot: BotKind): GameAction {
+  const legal = getLegalActions(state);
+  if (state.phase === 'mulligan') {
+    const pending = state.players.find((p) => !p.mulliganDone)!;
+    return { type: 'mulligan', playerIndex: pending.index, cardInstanceIds: [] };
+  }
+  if (bot === 'rush') return rushBot(state, legal);
+  if (bot === 'wall') return wallBot(state, legal);
+  if (bot === 'blitz') return blitzBot(state, legal);
+  return kindlerBot(state, legal);
 }
 
 // ---------------------------------------------------------------- schedule
@@ -237,6 +366,96 @@ export function buildSchedule(passes = 1, baseSeed = 1000): MatchSpec[] {
   return specs;
 }
 
+
+const AI_TIERS: readonly WardenTier[] = ['standard', 'tactician', 'stalwart', 'master'];
+
+/**
+ * Bot matrix: every AI tier vs every scripted bot. One pass plays every
+ * (AI starter deck × bot starter deck) pairing from both seats: 4 tiers × 3 bots
+ * × 16 deck pairs × 2 seats = 384 games.
+ */
+export function buildBotSchedule(passes = 1, baseSeed = 1000): MatchSpec[] {
+  const specs: MatchSpec[] = [];
+  let seed = baseSeed;
+  for (let pass = 0; pass < passes; pass++) {
+    for (const tier of AI_TIERS) {
+      for (const bot of BOT_KINDS) {
+        for (const aiDeck of STARTER_DECKS) {
+          for (const botDeck of STARTER_DECKS) {
+            for (const aiSeat of [0, 1] as const) {
+              const ai: MatchSide = { label: `${aiDeck.name} (${tier})`, deckId: aiDeck.id, deck: aiDeck.cards, tier };
+              const b: MatchSide = { label: `${botDeck.name} (${bot})`, deckId: `bot:${botDeck.id}`, deck: botDeck.cards, tier: 'standard', bot };
+              specs.push({
+                category: 'bot-matrix',
+                seed: seed++,
+                sides: aiSeat === 0 ? [ai, b] : [b, ai],
+                tags: { tier, bot, aiSeat: String(aiSeat), aiDeck: aiDeck.id, botDeck: botDeck.id },
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+  return specs;
+}
+
+export interface BotMatrix {
+  /** tier → bot → AI record (draws/timeouts count as non-wins). */
+  cells: Record<string, Record<string, WinRec & { radFor: number; radAgainst: number; botClaimRad: number }>>;
+  games: number;
+  crashes: number;
+  illegalActions: number;
+  timeouts: number;
+}
+
+export function summarizeBots(results: readonly MatchResult[]): BotMatrix {
+  const m: BotMatrix = { cells: {}, games: results.length, crashes: 0, illegalActions: 0, timeouts: 0 };
+  for (const r of results) {
+    if (r.crashed) m.crashes++;
+    if (r.timedOut) m.timeouts++;
+    m.illegalActions += r.illegalActions;
+    const { tier, bot, aiSeat } = r.spec.tags;
+    const seat = Number(aiSeat) as PlayerIndex;
+    const c = ((m.cells[tier!] ??= {})[bot!] ??= { wins: 0, games: 0, radFor: 0, radAgainst: 0, botClaimRad: 0 });
+    c.games++;
+    if (r.winner === seat) c.wins++;
+    const mine = r.stats[seat].radiance;
+    const theirs = r.stats[seat === 0 ? 1 : 0].radiance;
+    c.radFor += mine.shrine + mine.triad + mine.claim + mine.ability;
+    c.radAgainst += theirs.shrine + theirs.triad + theirs.claim + theirs.ability;
+    c.botClaimRad += theirs.claim;
+  }
+  return m;
+}
+
+export function formatBotMatrix(m: BotMatrix, latency?: SimSummary['aiLatency'], elapsedMs?: number): string {
+  const lines: string[] = [];
+  const rule = '─'.repeat(64);
+  lines.push(rule, ' CINDERLOOM AI vs SCRIPTED BOTS (AI win %, avg Radiance AI:bot, bot Claim Radiance)', rule);
+  lines.push(`Games ${m.games}   crashes ${m.crashes}   illegal ${m.illegalActions}   timeouts ${m.timeouts}${elapsedMs !== undefined ? `   wall ${(elapsedMs / 1000).toFixed(1)}s` : ''}`);
+  lines.push(`  ${'tier'.padEnd(10)}${BOT_KINDS.map((b) => b.padStart(26)).join('')}`);
+  for (const tier of AI_TIERS) {
+    const row = m.cells[tier] ?? {};
+    const cells = BOT_KINDS.map((b) => {
+      const c = row[b];
+      if (!c) return 'n/a'.padStart(26);
+      const g = Math.max(1, c.games);
+      return `${pct(c.wins, c.games).padStart(6)} ${(c.radFor / g).toFixed(1).padStart(5)}:${(c.radAgainst / g).toFixed(1).padEnd(5)} c${(c.botClaimRad / g).toFixed(1).padStart(4)}`.padStart(26);
+    });
+    lines.push(`  ${tier.padEnd(10)}${cells.join('')}`);
+  }
+  if (latency) {
+    lines.push('', 'chooseAiAction latency');
+    for (const tier of AI_TIERS) {
+      const t = latency.byTier[tier];
+      if (t) lines.push(`  ${tier.padEnd(9)} ${t.avgMs.toFixed(2)} ms avg over ${t.calls} calls (max ${t.maxMs.toFixed(1)} ms)`);
+    }
+  }
+  lines.push(rule);
+  return lines.join('\n');
+}
+
 // ---------------------------------------------------------------- reporting
 
 type WinRec = { wins: number; games: number };
@@ -287,7 +506,7 @@ export interface SimSummary {
   plays: number;
   starterKindleRatio: Record<string, { kindles: number; plays: number }>;
   cards: CardStat[];
-  aiLatency: { calls: number; avgMs: number; byTier: Record<string, { calls: number; avgMs: number }> };
+  aiLatency: { calls: number; avgMs: number; maxMs: number; byTier: Record<string, { calls: number; avgMs: number; maxMs: number }> };
   errors: string[];
 }
 
@@ -318,7 +537,7 @@ export function summarize(results: readonly MatchResult[]): SimSummary {
     plays: 0,
     starterKindleRatio: {},
     cards: [],
-    aiLatency: { calls: 0, avgMs: 0, byTier: {} },
+    aiLatency: { calls: 0, avgMs: 0, maxMs: 0, byTier: {} },
     errors: [],
   };
   const bump = (rec: Record<string, WinRec>, key: string, won: boolean) => {
@@ -330,7 +549,7 @@ export function summarize(results: readonly MatchResult[]): SimSummary {
   let totalMs = 0;
   let firstTriadRoundTotal = 0;
   const roundList: number[] = [];
-  const tierAgg: Record<string, { calls: number; ms: number }> = {};
+  const tierAgg: Record<string, { calls: number; ms: number; maxMs: number }> = {};
   const decided: MatchResult[] = [];
   for (const r of results) {
     if (r.crashed) {
@@ -340,11 +559,13 @@ export function summarize(results: readonly MatchResult[]): SimSummary {
     sum.illegalActions += r.illegalActions;
     if (r.timedOut) sum.timeouts++;
     sum.aiLatency.calls += r.aiCalls;
+    sum.aiLatency.maxMs = Math.max(sum.aiLatency.maxMs, r.aiMaxMs);
     totalMs += r.aiTimeMs;
     for (const [tier, b] of Object.entries(r.aiTimeByTier)) {
-      const t = (tierAgg[tier] ??= { calls: 0, ms: 0 });
+      const t = (tierAgg[tier] ??= { calls: 0, ms: 0, maxMs: 0 });
       t.calls += b!.calls;
       t.ms += b!.ms;
+      t.maxMs = Math.max(t.maxMs, b!.maxMs);
     }
     if (r.crashed || r.timedOut || r.winner === null) {
       sum.draws++;
@@ -417,7 +638,7 @@ export function summarize(results: readonly MatchResult[]): SimSummary {
   sum.claims.perSeatPerGame = n ? sum.claims.total / (2 * n) : 0;
   sum.triad.avgFirstTriadRound = sum.triad.gamesWithTriad ? firstTriadRoundTotal / sum.triad.gamesWithTriad : 0;
   sum.aiLatency.avgMs = sum.aiLatency.calls ? totalMs / sum.aiLatency.calls : 0;
-  for (const [tier, t] of Object.entries(tierAgg)) sum.aiLatency.byTier[tier] = { calls: t.calls, avgMs: t.calls ? t.ms / t.calls : 0 };
+  for (const [tier, t] of Object.entries(tierAgg)) sum.aiLatency.byTier[tier] = { calls: t.calls, avgMs: t.calls ? t.ms / t.calls : 0, maxMs: t.maxMs };
 
   // Per-card stats, with a deck-relative win-rate delta.
   const deckRec: Record<string, WinRec> = {};
@@ -532,10 +753,10 @@ export function formatSummary(sum: SimSummary, elapsedMs?: number, opts: FormatO
     for (const c of byKindle.slice(0, 10)) lines.push(`${row(c)}  kindle ${share(c.kindles, c.plays + c.kindles)}`);
   }
   lines.push('', 'chooseAiAction latency');
-  lines.push(`  overall  ${sum.aiLatency.avgMs.toFixed(2)} ms avg over ${sum.aiLatency.calls} calls`);
+  lines.push(`  overall  ${sum.aiLatency.avgMs.toFixed(2)} ms avg over ${sum.aiLatency.calls} calls (max ${sum.aiLatency.maxMs.toFixed(1)} ms)`);
   for (const tier of ['standard', 'tactician', 'stalwart', 'master']) {
     const t = sum.aiLatency.byTier[tier];
-    if (t) lines.push(`  ${tier.padEnd(9)} ${t.avgMs.toFixed(2)} ms avg over ${t.calls} calls`);
+    if (t) lines.push(`  ${tier.padEnd(9)} ${t.avgMs.toFixed(2)} ms avg over ${t.calls} calls (max ${t.maxMs.toFixed(1)} ms)`);
   }
   if (sum.errors.length) {
     lines.push('', 'Errors');
@@ -557,6 +778,7 @@ export function runSimulation(games = 96, baseSeed = 1000): { summary: SimSummar
 //   npm run sim -- 960            # games (rounded up to whole 96-game passes)
 //   npm run sim -- 960 --cards    # also print per-card tables
 //   npm run sim -- 960 --seed 5000
+//   npm run sim -- 384 --bots     # AI tiers vs scripted bots (rounded up to 512-game passes)
 
 const isMain = (() => {
   if (typeof process === 'undefined' || !process.argv?.[1]) return false;
@@ -573,8 +795,16 @@ if (isMain) {
   const games = num ? Number(num) : 96;
   const seedIdx = args.indexOf('--seed');
   const baseSeed = seedIdx >= 0 ? Number(args[seedIdx + 1]) || 1000 : 1000;
-  const { summary, elapsedMs } = runSimulation(games, baseSeed);
-  console.log(formatSummary(summary, elapsedMs, { cards: args.includes('--cards') }));
-  const ok = summary.crashes === 0 && summary.illegalActions === 0 && summary.timeouts === 0;
-  if (!ok) process.exitCode = 1;
+  if (args.includes('--bots')) {
+    const t0 = now();
+    const results = buildBotSchedule(Math.max(1, Math.ceil(games / 512)), baseSeed).map((spec) => simulateMatch(spec));
+    const m = summarizeBots(results);
+    console.log(formatBotMatrix(m, summarize(results).aiLatency, now() - t0));
+    if (m.crashes || m.illegalActions) process.exitCode = 1;
+  } else {
+    const { summary, elapsedMs } = runSimulation(games, baseSeed);
+    console.log(formatSummary(summary, elapsedMs, { cards: args.includes('--cards') }));
+    const ok = summary.crashes === 0 && summary.illegalActions === 0 && summary.timeouts === 0;
+    if (!ok) process.exitCode = 1;
+  }
 }

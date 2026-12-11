@@ -7,18 +7,18 @@
 
 import { getCard } from './cards';
 import type { WardenTier } from './decks';
-import { getEffectivePower, getEffectiveArmor, hasKeyword, listUnits, opponentOf, unitsAtShrine } from './effects';
+import { getEffectivePower, getEffectiveArmor, hasKeyword, listUnits, nextDialPhase, opponentOf, unitsAtShrine } from './effects';
 import { mulberry32Step, normalizeSeed } from './rng';
 import {
   applyActionUnchecked,
   getCardCost,
-  getClaimValue,
   getLegalActions,
   getShrinePower,
   meetsAttunement,
 } from './rules';
 import {
   ATTUNED_ORDERS,
+  CLAIM_RADIANCE,
   HAND_CAP,
   RADIANCE_TO_WIN,
   SHRINE_RADIANCE,
@@ -62,6 +62,8 @@ export interface AiWeights {
   threat: number;
   /** Bonus multiplier on lethal / anti-lethal terms. */
   lethal: number;
+  /** Fear of the waiting player's next-turn Strikes on our exposed front units. */
+  exposure: number;
 }
 
 const BASE_WEIGHTS: AiWeights = {
@@ -88,6 +90,7 @@ const BASE_WEIGHTS: AiWeights = {
   cinder: 2,
   threat: 0.6,
   lethal: 1,
+  exposure: 1.5,
 };
 
 interface TierConfig {
@@ -99,6 +102,11 @@ interface TierConfig {
   marchCap: number;
   /** Simulate end_turn when ranking the best leaf sequences. */
   endTurnSim: number;
+  /**
+   * Of those, how many of the best also get a greedy simulated reply turn by the
+   * rival (one-ply, small candidate caps) before being scored. 0 = off.
+   */
+  replySim: number;
   /** Pick randomly among the top-N root actions within `noiseMargin`. */
   noiseTop: number;
   noiseMargin: number;
@@ -107,15 +115,16 @@ interface TierConfig {
 
 const TIERS: Record<WardenTier, TierConfig> = {
   standard: {
-    depth: 2,
+    depth: 3,
     beamWidth: 3,
     kindleCap: 2,
     placementCap: 3,
     spellTargetCap: 3,
     marchCap: 1,
     endTurnSim: 0,
+    replySim: 0,
     noiseTop: 3,
-    noiseMargin: 10,
+    noiseMargin: 4,
     weights: { ...BASE_WEIGHTS, threat: 0.35, lethal: 0.5 },
   },
   tactician: {
@@ -126,6 +135,7 @@ const TIERS: Record<WardenTier, TierConfig> = {
     spellTargetCap: 3,
     marchCap: 2,
     endTurnSim: 0,
+    replySim: 0,
     noiseTop: 1,
     noiseMargin: 0,
     weights: { ...BASE_WEIGHTS, frozen: 3, volley: 4, hand: 3.2, threat: 0.65 },
@@ -137,7 +147,8 @@ const TIERS: Record<WardenTier, TierConfig> = {
     placementCap: 3,
     spellTargetCap: 3,
     marchCap: 2,
-    endTurnSim: 0,
+    endTurnSim: 4,
+    replySim: 2,
     noiseTop: 1,
     noiseMargin: 0,
     weights: { ...BASE_WEIGHTS, armor: 3.5, vitality: 2.1, verdant: 2.5, sanctumGrowth: 1.8, stalwart: 2, threat: 0.75 },
@@ -150,6 +161,7 @@ const TIERS: Record<WardenTier, TierConfig> = {
     spellTargetCap: 5,
     marchCap: 3,
     endTurnSim: 10,
+    replySim: 4,
     noiseTop: 1,
     noiseMargin: 0,
     weights: { ...BASE_WEIGHTS, radiance: 1.3, dialEngine: 3.5, threat: 0.8, lethal: 1.5 },
@@ -190,6 +202,7 @@ function features(cardId: string): CardFeatures {
 // ---------------------------------------------------------------- evaluation
 
 const WIN = 100000;
+const OWN_CLAIM_HOPE = 0.5;
 
 /** Radiance value curve: escalates sharply over the last 6 Radiance before RADIANCE_TO_WIN. */
 function radianceValue(r: number): number {
@@ -246,16 +259,60 @@ function shrineBlessingValue(state: GameState, player: PlayerIndex, shrine: Shri
   return fb.crown.vanguard || fb.crown.sanctum || fb.cinder.vanguard || fb.cinder.sanctum ? w.cinder : 0;
 }
 
-/** Radiance the (non-active) player could Claim on their next turn with the current board. */
-function claimThreat(state: GameState, player: PlayerIndex): number {
+/** The dial phase during `player`'s next turn (the Sundial turns at the start of seat 0's turns from round 2). */
+function nextTurnDial(state: GameState, player: PlayerIndex) {
+  return player === 0 && state.turnNumber >= 1 ? nextDialPhase(state.dial) : state.dial;
+}
+
+/**
+ * Radiance `player` could Claim on their next turn with the current board:
+ * Vanguards facing an empty enemy Vanguard slot, valued at that turn's dial
+ * phase (Eclipse Claims are worth more).
+ */
+function claimThreat(state: GameState, player: PlayerIndex, dial = nextTurnDial(state, player)): number {
+  const foeBoard = state.players[opponentOf(player)].board;
+  const eclipse = dial === 'eclipse' ? CLAIM_RADIANCE.eclipseBonus : 0;
   let total = 0;
   for (const shrine of SHRINES) {
     const u = state.players[player].board[shrine].vanguard;
     if (!u || u.frozen > 0) continue;
-    // Dial will turn at the start of player 0's turn; approximate with the current dial.
-    total += getClaimValue(state, u);
+    const fb = foeBoard[shrine];
+    if (fb.vanguard) continue;
+    const base = fb.sanctum ? CLAIM_RADIANCE.screened : CLAIM_RADIANCE.open;
+    if (base > 0) total += base + eclipse;
   }
   return total;
+}
+
+/**
+ * Value the active player stands to lose to the waiting player's next-turn
+ * Strikes: each enemy Vanguard that is ready next turn hits our front unit at its
+ * Shrine (Vanguard, else Sanctum). Temporary buffs on our side expire at end of
+ * turn, so they are ignored; Zenith adds +1 to the waiting player's Strikes.
+ */
+function exposureRisk(state: GameState, active: PlayerIndex, w: AiWeights): number {
+  const waiting = opponentOf(active);
+  const zenith = nextTurnDial(state, waiting) === 'zenith' ? 1 : 0;
+  let risk = 0;
+  for (const shrine of SHRINES) {
+    const attacker = state.players[waiting].board[shrine].vanguard;
+    if (!attacker || attacker.frozen > 0) continue;
+    const mine = state.players[active].board[shrine];
+    const target = mine.vanguard ?? mine.sanctum;
+    if (!target) continue;
+    if (hasKeyword(target, 'aegis')) continue;
+    const dmg = Math.max(0, attacker.power + attacker.tempPower + zenith - target.armor);
+    if (dmg <= 0) continue;
+    const vit = Math.max(1, Math.min(target.vitality - target.tempVitality, target.maxVitality));
+    if (dmg >= vit) {
+      // Lethal Strike: we lose the unit (and the Shrine Power it held), less what the counter-blow does back.
+      const counter = target.power >= attacker.vitality && !hasKeyword(attacker, 'quickblade') ? 0.5 : 1;
+      risk += counter * (unitValue(state, target, w, false) * 0.6 + target.power * 2);
+    } else {
+      risk += dmg * w.vitality * 0.5;
+    }
+  }
+  return risk * w.exposure;
 }
 
 function ordersInPlay(state: GameState, player: PlayerIndex): Set<AttunedOrder> {
@@ -324,9 +381,12 @@ export function evaluateState(state: GameState, perspective: PlayerIndex, tier: 
     const projected: Record<PlayerIndex, number> = { 0: rad[0], 1: rad[1] };
     projected[active] += act.control * 0.95;
     projected[waiting] += wait.control * w.threat * 0.6 + threat * w.threat;
+    // Our own Claims next turn (the dial will have turned once by then), heavily discounted: the rival moves first.
+    projected[active] += claimThreat(state, active, nextDialPhase(state.dial)) * OWN_CLAIM_HOPE;
 
     const sign = (p: PlayerIndex) => (p === me ? 1 : -1);
     score += sign(active) * act.blessing * 0.9 + sign(waiting) * wait.blessing * 0.4;
+    score -= sign(active) * exposureRisk(state, active, w);
     score += w.radiance * (radianceValue(projected[me]) - radianceValue(projected[foe]));
 
     // Lethal awareness.
@@ -616,7 +676,8 @@ export function chooseAiAction(state: GameState, tier: WardenTier, seed?: number
     frontier = children.filter((c) => c.state.winner === null && c.state.activePlayer === me).slice(0, cfg.beamWidth);
   }
 
-  // Master: re-rank the best leaves by simulating the end of turn.
+  // Stalwart / Master: re-rank the best leaves by simulating the end of turn, and
+  // for the very best few, the rival's greedy reply turn as well.
   if (cfg.endTurnSim > 0) {
     const ranked = [...all].sort((x, y) => y.score - x.score);
     const picks: Node[] = [];
@@ -629,15 +690,23 @@ export function chooseAiAction(state: GameState, tier: WardenTier, seed?: number
       picks.push(n);
     }
     if (!picks.includes(root)) picks.push(root);
+    const scored = picks.map((n) => {
+      if (n.state.winner !== null || n.state.phase !== 'playing' || n.state.activePlayer !== me) return { n, sc: n.score, after: null };
+      const after = applyActionUnchecked(n.state, { type: 'end_turn' }).state;
+      return { n, sc: 0.6 * evaluateState(after, me, tier) + 0.4 * n.score, after };
+    });
+    if (cfg.replySim > 0) {
+      scored.sort((x, y) => y.sc - x.sc);
+      scored.length = Math.min(scored.length, cfg.replySim);
+      for (const e of scored) {
+        if (!e.after || e.after.winner !== null) continue;
+        const replied = greedyReply(e.after, tier);
+        e.sc = 0.8 * evaluateState(replied, me, tier) + 0.2 * e.sc;
+      }
+    }
     let best: Node | null = null;
     let bestScore = -Infinity;
-    for (const n of picks) {
-      let sc: number;
-      if (n.state.winner !== null || n.state.phase !== 'playing' || n.state.activePlayer !== me) sc = n.score;
-      else {
-        const after = applyActionUnchecked(n.state, { type: 'end_turn' }).state;
-        sc = 0.6 * evaluateState(after, me, tier) + 0.4 * n.score;
-      }
+    for (const { n, sc } of scored) {
       if (sc > bestScore) {
         bestScore = sc;
         best = n;
@@ -666,6 +735,47 @@ export function chooseAiAction(state: GameState, tier: WardenTier, seed?: number
   let best = root;
   for (const n of all) if (n.score > best.score) best = n;
   return best.first ?? endTurn;
+}
+
+const REPLY_CFG: TierConfig = {
+  depth: 1,
+  beamWidth: 1,
+  kindleCap: 1,
+  placementCap: 2,
+  spellTargetCap: 2,
+  marchCap: 1,
+  endTurnSim: 0,
+  replySim: 0,
+  noiseTop: 1,
+  noiseMargin: 0,
+  weights: BASE_WEIGHTS,
+};
+const REPLY_STEPS = 8;
+
+/**
+ * Play the rival's whole turn greedily (best single action by our evaluation
+ * from their side, until ending the turn looks best), then end it. Returns the
+ * state at the start of our next turn (or a finished game).
+ */
+function greedyReply(state: GameState, tier: WardenTier): GameState {
+  const foe = state.activePlayer;
+  let s = state;
+  for (let i = 0; i < REPLY_STEPS && s.winner === null && s.activePlayer === foe; i++) {
+    let best: GameState | null = null;
+    let bestScore = evaluateState(s, foe, tier);
+    for (const a of candidateActions(s, REPLY_CFG)) {
+      const next = applyActionUnchecked(s, a).state;
+      const sc = evaluateState(next, foe, tier);
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = next;
+      }
+    }
+    if (!best) break;
+    s = best;
+  }
+  if (s.winner === null && s.activePlayer === foe && s.phase === 'playing') s = applyActionUnchecked(s, { type: 'end_turn' }).state;
+  return s;
 }
 
 // ---------------------------------------------------------------- mulligan
