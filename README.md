@@ -19,7 +19,7 @@ front and a **Sanctum** behind. At the end of your turn you **control** each
 Shrine where your total unit Power is strictly higher than your rival's. Each
 controlled Shrine gives **+1 Radiance** and triggers its Blessing (*Mend*,
 *Surge* or *Scorch*). Control **all three** at once to trigger a **Triad
-Convergence** for a bonus Radiance. The first player to **18 Radiance** wins.
+Convergence** for a bonus Radiance. The first player to **24 Radiance** wins.
 
 ### Dual-use cards: Kindling and the Loom
 Every card is two cards. You can **play** it for its Loom cost, or **Kindle**
@@ -41,7 +41,7 @@ Some cards turn the Dial themselves, and cards tagged with a phase are strongest
 
 ### Vanguard and Sanctum combat
 Each unit takes one action per turn. A Vanguard can **Strike** (both units deal
-damage equal to their Power) or **Claim** an undefended Shrine for Radiance. A
+damage equal to their Power) or **Claim** an undefended Shrine for 1 Radiance. A
 Sanctum unit can **Channel** to empower its Vanguard. Any unit can **March** to
 another slot. Six keywords add tactical depth:
 

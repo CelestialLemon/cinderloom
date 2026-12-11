@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CLAIM_RADIANCE,
   IllegalActionError,
   OPENING_HAND,
   RADIANCE_TO_WIN,
@@ -32,13 +33,13 @@ describe('rng', () => {
 });
 
 describe('game creation & mulligan', () => {
-  it('deals 4 cards to each player with no starting surgeLoom, in mulligan phase', () => {
+  it('deals 5 cards to each player with no starting surgeLoom, in mulligan phase', () => {
     const s = createGame({ seed: 1, decks: decks() });
     expect(s.phase).toBe('mulligan');
-    expect(OPENING_HAND).toEqual({ 0: 4, 1: 4 });
+    expect(OPENING_HAND).toEqual({ 0: 5, 1: 5 });
     for (const p of s.players) {
-      expect(p.hand).toHaveLength(4);
-      expect(p.deck).toHaveLength(20);
+      expect(p.hand).toHaveLength(5);
+      expect(p.deck).toHaveLength(19);
       expect(p.surgeLoom).toBe(0);
     }
     for (const p of s.players) {
@@ -75,8 +76,8 @@ describe('game creation & mulligan', () => {
     const kept = s.players[1].hand.slice(3).map((c) => c.instanceId);
     const r = applyAction(s, { type: 'mulligan', playerIndex: 1, cardInstanceIds: toss });
     const p = r.state.players[1];
-    expect(p.hand).toHaveLength(4);
-    expect(p.deck).toHaveLength(20);
+    expect(p.hand).toHaveLength(5);
+    expect(p.deck).toHaveLength(19);
     for (const id of kept) expect(p.hand.some((c) => c.instanceId === id)).toBe(true);
     expect(p.surgeLoom).toBe(0);
     expect(r.state.phase).toBe('mulligan');
@@ -85,7 +86,7 @@ describe('game creation & mulligan', () => {
     expect(() => applyAction(r.state, { type: 'mulligan', playerIndex: 0, cardInstanceIds: ['nope'] })).toThrow(/not in hand/);
   });
 
-  it('starts Turn 1 after both mulligans: P1 skips the first draw (4 cards, 1 Loom); P2 draws on its first turn (5 cards, 1 Loom)', () => {
+  it('starts Turn 1 after both mulligans: P1 skips the first draw (5 cards, 1 Loom); P2 draws on its first turn (6 cards, 1 Loom)', () => {
     let s = createGame({ seed: 3, decks: decks() });
     s = applyAction(s, { type: 'mulligan', playerIndex: 1, cardInstanceIds: [] }).state;
     const r = applyAction(s, { type: 'mulligan', playerIndex: 0, cardInstanceIds: [] });
@@ -95,15 +96,15 @@ describe('game creation & mulligan', () => {
     expect(s.activePlayer).toBe(0);
     expect(s.turnNumber).toBe(1);
     expect(s.roundNumber).toBe(1);
-    expect(s.players[0].hand).toHaveLength(4);
+    expect(s.players[0].hand).toHaveLength(5);
     expect(s.players[0].currentLoom).toBe(1);
     expect(s.players[1].surgeLoom).toBe(0);
-    expect(s.players[1].hand).toHaveLength(4);
+    expect(s.players[1].hand).toHaveLength(5);
 
     const r2 = applyAction(s, { type: 'end_turn' });
     const p2 = r2.state.players[1];
     expect(r2.state.activePlayer).toBe(1);
-    expect(p2.hand).toHaveLength(5);
+    expect(p2.hand).toHaveLength(6);
     expect(p2.currentLoom).toBe(1);
     expect(p2.surgeLoom).toBe(0);
     expect(r2.state.dial).toBe('dawn');
@@ -334,9 +335,9 @@ describe('Sundial', () => {
 
   it('Eclipse: spells cost 1 less (min 1), units unaffected', () => {
     const s = sandbox();
-    expect(getCardCost(s, 'pyre-furnace-volley')).toBe(4);
+    expect(getCardCost(s, 'gild-solar-decree')).toBe(5);
     s.dial = 'eclipse';
-    expect(getCardCost(s, 'pyre-furnace-volley')).toBe(3);
+    expect(getCardCost(s, 'gild-solar-decree')).toBe(4);
     expect(getCardCost(s, 'tide-frostglass-lance')).toBe(1);
     expect(getCardCost(s, 'pyre-forgeheart-berserker')).toBe(4);
     s.players[0].currentLoom = 1;
@@ -348,18 +349,19 @@ describe('Sundial', () => {
 });
 
 describe('Claim', () => {
-  it('grants +2 at an empty enemy Shrine, +1 if only an enemy Sanctum, and is blocked by an enemy Vanguard', () => {
+  it('grants 1 Radiance whether or not an enemy Sanctum remains, and is blocked by an enemy Vanguard', () => {
     const s = sandbox();
     const v = place(s, 'unb-relic-hound', 0, 'verdant', 'vanguard');
     const c = place(s, 'unb-relic-hound', 0, 'crown', 'vanguard');
     const x = place(s, 'unb-relic-hound', 0, 'cinder', 'vanguard');
     place(s, 'unb-cogwork-sentinel', 1, 'crown', 'sanctum');
     place(s, 'unb-cogwork-sentinel', 1, 'cinder', 'vanguard');
+    expect(CLAIM_RADIANCE).toEqual({ open: 1, screened: 1, eclipseBonus: 1 });
     let r = act(s, { type: 'claim', unitId: v.instanceId });
-    expect(r.state.players[0].radiance).toBe(2);
-    expect(r.events).toContainEqual(expect.objectContaining({ type: 'SHRINE_CLAIMED', amount: 2 }));
+    expect(r.state.players[0].radiance).toBe(1);
+    expect(r.events).toContainEqual(expect.objectContaining({ type: 'SHRINE_CLAIMED', amount: 1 }));
     r = act(r.state, { type: 'claim', unitId: c.instanceId });
-    expect(r.state.players[0].radiance).toBe(3);
+    expect(r.state.players[0].radiance).toBe(2);
     expect(unit(r.state, c.instanceId)!.actedThisTurn).toBe(true);
     expect(() => act(r.state, { type: 'claim', unitId: x.instanceId })).toThrow(/enemy Vanguard/);
   });
@@ -371,9 +373,9 @@ describe('Claim', () => {
     const c = place(s, 'unb-relic-hound', 0, 'crown', 'vanguard');
     place(s, 'unb-cogwork-sentinel', 1, 'crown', 'sanctum');
     let r = act(s, { type: 'claim', unitId: v.instanceId });
-    expect(r.state.players[0].radiance).toBe(3);
+    expect(r.state.players[0].radiance).toBe(2);
     r = act(r.state, { type: 'claim', unitId: c.instanceId });
-    expect(r.state.players[0].radiance).toBe(5);
+    expect(r.state.players[0].radiance).toBe(4);
   });
 
   it('only Vanguards may Claim', () => {
@@ -481,7 +483,7 @@ describe('combat', () => {
   it('non-Quickblade combat: counter-damage breaks Aegis BEFORE On Death triggers resolve', () => {
     const s = sandbox();
     s.dial = 'dawn';
-    const lancer = place(s, 'gild-gilded-lancer', 0, 'crown', 'vanguard'); // 3/2 Aegis
+    const lancer = place(s, 'gild-gilded-lancer', 0, 'crown', 'vanguard', { vitality: 2, maxVitality: 2 }); // 3/2 Aegis
     const zealot = place(s, 'pyre-cinderwake-zealot', 1, 'crown', 'vanguard'); // 3/2, On Death: 2 dmg to enemy Vanguard here
     const r = act(s, { type: 'strike', unitId: lancer.instanceId, targetUnitId: zealot.instanceId });
     const ev = r.events;
@@ -543,7 +545,7 @@ describe('combat', () => {
   it('Aegis blocks the first damage instance and is then removed', () => {
     const s = sandbox();
     const a = place(s, 'unb-relic-hound', 0, 'crown', 'vanguard', { keywords: [] });
-    const d = place(s, 'gild-gilded-lancer', 1, 'crown', 'vanguard'); // 3/2 aegis
+    const d = place(s, 'gild-gilded-lancer', 1, 'crown', 'vanguard', { vitality: 2, maxVitality: 2 }); // 3/2 aegis
     let r = act(s, { type: 'strike', unitId: a.instanceId, targetUnitId: d.instanceId });
     expect(types(r.events)).toContain('AEGIS_BROKEN');
     expect(unit(r.state, d.instanceId)!.vitality).toBe(2);
@@ -724,13 +726,13 @@ describe('deck & hand limits', () => {
 });
 
 describe('victory', () => {
-  it('targets 18 Radiance', () => {
-    expect(RADIANCE_TO_WIN).toBe(18);
+  it('targets 24 Radiance', () => {
+    expect(RADIANCE_TO_WIN).toBe(24);
   });
 
   it('ends the game immediately when a Claim reaches RADIANCE_TO_WIN', () => {
     const s = sandbox();
-    s.players[0].radiance = RADIANCE_TO_WIN - 2;
+    s.players[0].radiance = RADIANCE_TO_WIN - 1;
     const v = place(s, 'unb-relic-hound', 0, 'verdant', 'vanguard');
     const w = place(s, 'unb-relic-hound', 0, 'crown', 'vanguard');
     const r = act(s, { type: 'claim', unitId: v.instanceId });

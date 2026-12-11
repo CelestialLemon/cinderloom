@@ -21,7 +21,9 @@ import {
   ATTUNED_ORDERS,
   HAND_CAP,
   RADIANCE_TO_WIN,
+  SHRINE_RADIANCE,
   SHRINES,
+  TRIAD_BONUS,
   type AttunedOrder,
   type GameAction,
   type GameState,
@@ -48,6 +50,8 @@ export interface AiWeights {
   dialEngine: number;
   sanctumGrowth: number;
   hand: number;
+  /** Premium on strong cards in hand that are close to castable (see handValue). */
+  handQuality: number;
   loom: number;
   attunement: number;
   surge: number;
@@ -75,6 +79,7 @@ const BASE_WEIGHTS: AiWeights = {
   dialEngine: 2,
   sanctumGrowth: 0.8,
   hand: 2.5,
+  handQuality: 1,
   loom: 4,
   attunement: 1.2,
   surge: 1.5,
@@ -102,8 +107,8 @@ interface TierConfig {
 
 const TIERS: Record<WardenTier, TierConfig> = {
   standard: {
-    depth: 1,
-    beamWidth: 1,
+    depth: 2,
+    beamWidth: 3,
     kindleCap: 2,
     placementCap: 3,
     spellTargetCap: 3,
@@ -219,13 +224,14 @@ interface ShrineOutlook {
 function shrineOutlook(state: GameState, player: PlayerIndex, w: AiWeights): ShrineOutlook {
   const foe = opponentOf(player);
   let control = 0;
+  let held = 0;
   let blessing = 0;
   for (const shrine of SHRINES) {
     if (getShrinePower(state, player, shrine) <= getShrinePower(state, foe, shrine)) continue;
-    control += 1;
+    held++;
     blessing += shrineBlessingValue(state, player, shrine, w);
   }
-  if (control === SHRINES.length) control += 1;
+  control = held * SHRINE_RADIANCE + (held === SHRINES.length ? TRIAD_BONUS : 0);
   return { control, blessing };
 }
 
@@ -264,12 +270,29 @@ function ordersInPlay(state: GameState, player: PlayerIndex): Set<AttunedOrder> 
   return set;
 }
 
+/**
+ * Cards in hand: a flat value each, plus a premium for strong cards (rares and
+ * Mythics) that are close to castable, so the AI doesn't Kindle away its
+ * finisher just because it was the last card in hand.
+ */
+function handValue(state: GameState, player: PlayerIndex, w: AiWeights): number {
+  const hand = state.players[player].hand;
+  let v = 0;
+  for (let i = 0; i < hand.length && i < HAND_CAP; i++) {
+    const cardId = hand[i]!.cardId;
+    const reach = turnsUntilCastable(state, cardId, player);
+    const soon = reach <= 1 ? 1 : reach === 2 ? 0.6 : reach === 3 ? 0.3 : 0;
+    v += w.hand * (1 + (RARITY_KEEP[getCard(cardId).rarity] ?? 0) * soon * w.handQuality);
+  }
+  return v;
+}
+
 function sideValue(state: GameState, player: PlayerIndex, w: AiWeights): number {
   const p = state.players[player];
   const active = state.activePlayer === player;
   let v = 0;
   for (const u of listUnits(state, player)) v += unitValue(state, u, w, active);
-  v += Math.min(p.hand.length, HAND_CAP) * w.hand;
+  v += handValue(state, player, w);
   v += Math.min(p.maxLoom, 6) * w.loom + Math.max(0, p.maxLoom - 6) * 0.5;
   v += p.surgeLoom * w.surge;
   const orders = ordersInPlay(state, player);
@@ -357,17 +380,47 @@ function findUnitFast(state: GameState, id: string): UnitState | null {
   return null;
 }
 
+/** Turns of Kindling (one per turn) before this card could be cast: Loom and Attunement gaps. */
+function turnsUntilCastable(state: GameState, cardId: string, player: PlayerIndex = state.activePlayer): number {
+  const p = state.players[player];
+  const def = getCard(cardId);
+  const loomGap = Math.max(0, def.cost - p.maxLoom);
+  let attGap = 0;
+  if (def.attunementReq > 0) {
+    const have = def.order === 'unbound' ? ATTUNED_ORDERS.reduce((n, o) => n + p.attunement[o], 0) : p.attunement[def.order];
+    attGap = Math.max(0, def.attunementReq - have);
+  }
+  return Math.max(loomGap, attGap);
+}
+
+const RARITY_KEEP: Record<string, number> = { common: 0.5, rare: 1.5, mythic: 3 };
+
+/**
+ * Higher = better Kindle fodder. Kindle cards that are far from castable, duplicates,
+ * and cards whose Order the rest of the hand needs; keep cheap plays and the
+ * strong cards (rares/Mythics) that will come online within a few turns.
+ */
 function kindlePreScore(state: GameState, cardId: string): number {
   const me = state.activePlayer;
   const p = state.players[me];
   const def = getCard(cardId);
+  const reach = turnsUntilCastable(state, cardId);
   let s = 0;
-  if (def.cost > p.maxLoom + 2) s += 3;
-  if (!meetsAttunement(p, def)) s += 1;
+  if (reach >= 4) s += 2.5;
+  else if (reach >= 2) s += 0.5;
+  s -= (RARITY_KEEP[def.rarity] ?? 0.5) * (reach <= 3 ? 1 : 0.3);
   if (p.hand.filter((c) => c.cardId === cardId).length > 1) s += 1.5;
-  if (def.rarity === 'mythic') s -= 3;
   if (getCardCost(state, cardId) <= p.currentLoom && meetsAttunement(p, def)) s -= 2;
-  if (def.order !== 'unbound' && p.attunement[def.order] < 2) s += 1;
+  if (def.order !== 'unbound') {
+    if (p.attunement[def.order] < 2) s += 0.5;
+    let helps = 0;
+    for (const c of p.hand) {
+      if (c.cardId === cardId) continue;
+      const other = getCard(c.cardId);
+      if (other.order === def.order && p.attunement[def.order] < other.attunementReq) helps++;
+    }
+    s += Math.min(2, helps);
+  }
   return s;
 }
 
@@ -595,7 +648,14 @@ export function chooseAiAction(state: GameState, tier: WardenTier, seed?: number
 
   // Standard: mild seeded noise among the top root options.
   if (cfg.noiseTop > 1) {
-    const rootOptions = all.filter((n) => n.depth <= 1).sort((x, y) => y.score - x.score);
+    // Score each first action by the best line it leads to, then pick among the top few.
+    const bestByFirst = new Map<string, Node>();
+    for (const n of all) {
+      const k = n.first ? actionKey(state, n.first) : 'end';
+      const cur = bestByFirst.get(k);
+      if (!cur || n.score > cur.score) bestByFirst.set(k, n);
+    }
+    const rootOptions = [...bestByFirst.values()].sort((x, y) => y.score - x.score);
     const top = rootOptions[0]!;
     const pool = rootOptions.slice(0, cfg.noiseTop).filter((n) => n.score >= top.score - cfg.noiseMargin);
     const rng = { s: normalizeSeed((seed ?? state.rngState) ^ (state.turnNumber * 7919) ^ (state.players[me].hand.length * 104729)) };

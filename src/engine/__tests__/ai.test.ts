@@ -125,7 +125,7 @@ describe('chooseAiAction', () => {
 
   it.each(TIERS.map((t) => [t] as const))('%s takes an immediate lethal Claim', (tier) => {
     const s = arena(1);
-    s.players[0].radiance = RADIANCE_TO_WIN - 2;
+    s.players[0].radiance = RADIANCE_TO_WIN - 1;
     place(s, 'unb-relic-hound', 0, 'crown', 'vanguard');
     place(s, 'thorn-cairnstone-golem', 1, 'verdant', 'vanguard');
     const a = chooseAiAction(s, tier, 5);

@@ -30,19 +30,26 @@ export const ADJACENT_SHRINES: Readonly<Record<ShrineId, readonly ShrineId[]>> =
 };
 
 /**
- * Radiance needed to win. Tuned (M2-Tune) from 15 to 18 so matches run ~11
- * turns: long enough for two Sundial cycles and 5–7 cost Mythics to land.
+ * Radiance needed to win. Raised 18 → 24 in the pacing pass alongside cheaper
+ * Claims (2 → 1): Shrine control stays the main engine, matches last ~7–9 turns
+ * per player, and 5–6 cost Mythics reliably reach the table.
  */
-export const RADIANCE_TO_WIN = 18;
+export const RADIANCE_TO_WIN = 24;
+/** Radiance per Shrine you control at the end of your turn. */
+export const SHRINE_RADIANCE = 1;
+/** Bonus Radiance for controlling all three Shrines at the end of your turn. */
+export const TRIAD_BONUS = 1;
+/** Claim value: no enemy unit at the Shrine / only an enemy Sanctum unit / extra during Eclipse. */
+export const CLAIM_RADIANCE = { open: 1, screened: 1, eclipseBonus: 1 } as const;
 export const HAND_CAP = 8;
 export const DECK_SIZE = 24;
 export const MAX_LOOM_CAP = 8;
 /**
- * Opening hand size per seat (before mulligan). Both seats draw 4; the starting
+ * Opening hand size per seat (before mulligan). Both seats draw 5; the starting
  * player (index 0) then skips their Turn 1 draw while player 2 draws normally on
- * their first turn (5 cards). Neither seat gets bonus starting Loom.
+ * their first turn (6 cards). Neither seat gets bonus starting Loom.
  */
-export const OPENING_HAND: Readonly<Record<PlayerIndex, number>> = { 0: 4, 1: 4 };
+export const OPENING_HAND: Readonly<Record<PlayerIndex, number>> = { 0: 5, 1: 5 };
 
 export interface ArtSpec {
   motif: string;

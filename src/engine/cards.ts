@@ -241,7 +241,7 @@ const pyrebound: CardDef[] = [
     id: 'pyre-smelters-offering', name: "Smelter's Offering", order: 'pyrebound', type: 'spell', rarity: 'common',
     cost: 1, attunementReq: 0,
     target: { kind: 'unit', side: 'friendly' },
-    abilityText: 'Deal 2 damage to a friendly unit. Gain 2 Loom this turn.',
+    abilityText: 'Deal 2 damage to a friendly unit. Gain 2 Loom this turn and draw a card.',
     echo: echo.surge(1),
     flavorText: 'The crucible gives nothing it was not first fed.',
     art: ['crucible', ...PYRE],
@@ -250,6 +250,7 @@ const pyrebound: CardDef[] = [
         const id = targetUnitId(a);
         if (id) dealDamage(ctx, id, 2);
         gainLoom(ctx, a.player, 2);
+        drawCards(ctx, a.player, 1);
       },
     },
   }),
@@ -298,16 +299,16 @@ const pyrebound: CardDef[] = [
   }),
   card({
     id: 'pyre-zenith-brand', name: 'Zenith Brand', order: 'pyrebound', type: 'spell', rarity: 'rare',
-    cost: 2, attunementReq: 1, phaseTag: 'zenith',
+    cost: 1, attunementReq: 1, phaseTag: 'zenith',
     target: { kind: 'unit', side: 'friendly' },
-    abilityText: 'A friendly unit gains +2 Power this turn. If the Sundial is at Zenith, it gains +3 Power instead.',
+    abilityText: 'A friendly unit gains +1 Power. If the Sundial is at Zenith, it gains +2 Power instead.',
     echo: echo.topVanguardTempPower(2),
     flavorText: 'When the sun stands straight overhead, the brand burns hottest.',
     art: ['brand', ...PYRE],
     effects: {
       spell: (ctx, a) => {
         const id = targetUnitId(a);
-        if (id) tempBuffUnit(ctx, id, ctx.state.dial === 'zenith' ? 3 : 2);
+        if (id) buffUnit(ctx, id, ctx.state.dial === 'zenith' ? 2 : 1, 0);
       },
     },
   }),
@@ -321,7 +322,7 @@ const pyrebound: CardDef[] = [
   }),
   card({
     id: 'pyre-furnace-volley', name: 'Furnace Volley', order: 'pyrebound', type: 'spell', rarity: 'rare',
-    cost: 4, attunementReq: 2,
+    cost: 3, attunementReq: 2,
     target: { kind: 'shrine' },
     abilityText: 'Choose a Shrine. Deal 2 damage to each enemy unit there.',
     echo: echo.damageTopEnemySanctum(1),
@@ -423,7 +424,7 @@ const tideglass: CardDef[] = [
     id: 'tide-ebbing-pull', name: 'Ebbing Pull', order: 'tideglass', type: 'spell', rarity: 'common',
     cost: 1, attunementReq: 0,
     target: { kind: 'unit', side: 'enemy', slot: 'vanguard', excludeStalwart: true, requireEmptySanctum: true },
-    abilityText: 'Move an enemy Vanguard into its empty Sanctum at the same Shrine.',
+    abilityText: 'Move an enemy Vanguard into its empty Sanctum at the same Shrine. Draw a card.',
     echo: echo.draw(1),
     flavorText: 'The tide does not push. It simply takes back.',
     art: ['undertow', ...TIDE],
@@ -432,6 +433,7 @@ const tideglass: CardDef[] = [
         const id = targetUnitId(a);
         const u = id ? findUnit(ctx.state, id) : null;
         if (u) displaceUnit(ctx, u.instanceId, u.shrine, 'sanctum', a.player);
+        drawCards(ctx, a.player, 1);
       },
     },
   }),
@@ -445,9 +447,9 @@ const tideglass: CardDef[] = [
   }),
   card({
     id: 'tide-recall-current', name: 'Recall Current', order: 'tideglass', type: 'spell', rarity: 'rare',
-    cost: 2, attunementReq: 1,
-    target: { kind: 'unit', side: 'enemy', maxCost: 3, excludeStalwart: true },
-    abilityText: "Return an enemy unit that costs 3 or less to its owner's hand.",
+    cost: 1, attunementReq: 1,
+    target: { kind: 'unit', side: 'enemy', maxCost: 4, excludeStalwart: true },
+    abilityText: "Return an enemy unit that costs 4 or less to its owner's hand.",
     echo: echo.draw(1),
     flavorText: 'What the river gave, the river may reclaim.',
     art: ['whirlpool', ...TIDE],
@@ -565,7 +567,7 @@ const thornward: CardDef[] = [
   }),
   card({
     id: 'thorn-thornsworn-bulwark', name: 'Thornsworn Bulwark', order: 'thornward', type: 'unit', rarity: 'common',
-    cost: 3, attunementReq: 1, power: 2, vitality: 5, keywords: ['armor', 'stalwart'], armor: 1,
+    cost: 3, attunementReq: 1, power: 2, vitality: 4, keywords: ['armor', 'stalwart'], armor: 1,
     abilityText: 'Armor 1. Stalwart.',
     echo: echo.vanguardsTempArmor(1),
     flavorText: 'Sworn to a single patch of ground, and not one step further.',
@@ -604,7 +606,7 @@ const thornward: CardDef[] = [
   }),
   card({
     id: 'thorn-cairnstone-golem', name: 'Cairnstone Golem', order: 'thornward', type: 'unit', rarity: 'common',
-    cost: 4, attunementReq: 2, power: 4, vitality: 6, keywords: ['armor'], armor: 1,
+    cost: 4, attunementReq: 2, power: 3, vitality: 6, keywords: ['armor'], armor: 1,
     abilityText: 'Armor 1.',
     echo: echo.growLowest(1),
     flavorText: 'Stacked by pilgrims, woken by roots.',
@@ -612,7 +614,7 @@ const thornward: CardDef[] = [
   }),
   card({
     id: 'thorn-verdant-oath', name: 'Verdant Oath', order: 'thornward', type: 'spell', rarity: 'rare',
-    cost: 3, attunementReq: 2,
+    cost: 2, attunementReq: 2,
     target: { kind: 'unit', side: 'friendly' },
     abilityText: 'A friendly unit gains +2 Armor and Stalwart.',
     echo: echo.vanguardsTempArmor(1),
@@ -651,7 +653,7 @@ const thornward: CardDef[] = [
   }),
   card({
     id: 'thorn-maelith-heart-of-thicket', name: 'Maelith, Heart of the Thicket', order: 'thornward', type: 'unit', rarity: 'mythic',
-    cost: 7, attunementReq: 3, power: 5, vitality: 8, keywords: ['armor', 'stalwart'], armor: 2,
+    cost: 6, attunementReq: 3, power: 5, vitality: 8, keywords: ['armor', 'stalwart'], armor: 2,
     abilityText: 'Armor 2. Stalwart. On Turn Start: Each friendly unit gains +1 Vitality.',
     echo: echo.growLowest(2),
     flavorText: 'Where she walks, the briar closes ranks behind her.',
@@ -677,7 +679,7 @@ const gildspire: CardDef[] = [
   }),
   card({
     id: 'gild-sunwrought-herald', name: 'Sunwrought Herald', order: 'gildspire', type: 'unit', rarity: 'common',
-    cost: 2, attunementReq: 0, power: 1, vitality: 3,
+    cost: 2, attunementReq: 0, power: 2, vitality: 3,
     abilityText: 'Channel: Gain +1 Loom next turn.',
     echo: echo.vanguardsTempPower(1),
     flavorText: 'He announces the dawn, and the treasury opens.',
@@ -703,20 +705,22 @@ const gildspire: CardDef[] = [
     id: 'gild-gleam-of-favor', name: 'Gleam of Favor', order: 'gildspire', type: 'spell', rarity: 'common',
     cost: 1, attunementReq: 0,
     target: { kind: 'unit', side: 'friendly' },
-    abilityText: 'A friendly unit gains +2 Power and +2 Vitality this turn.',
+    abilityText: 'A friendly unit gains +1 Power and Aegis.',
     echo: echo.vanguardsTempPower(1),
     flavorText: 'For one bright moment, the Spire looks upon you.',
     art: ['gleam', ...GILD],
     effects: {
       spell: (ctx, a) => {
         const id = targetUnitId(a);
-        if (id) tempBuffUnit(ctx, id, 2, 2);
+        if (!id) return;
+        buffUnit(ctx, id, 1, 0);
+        grantKeyword(ctx, id, 'aegis');
       },
     },
   }),
   card({
     id: 'gild-gilded-lancer', name: 'Gilded Lancer', order: 'gildspire', type: 'unit', rarity: 'common',
-    cost: 3, attunementReq: 1, power: 3, vitality: 2, keywords: ['aegis'],
+    cost: 3, attunementReq: 1, power: 3, vitality: 3, keywords: ['aegis'],
     abilityText: 'Aegis.',
     echo: echo.vanguardsTempPower(1),
     flavorText: 'The first blow always glances off. The second never comes.',
@@ -752,8 +756,8 @@ const gildspire: CardDef[] = [
   }),
   card({
     id: 'gild-claimwright-paladin', name: 'Claimwright Paladin', order: 'gildspire', type: 'unit', rarity: 'rare',
-    cost: 4, attunementReq: 2, power: 3, vitality: 4,
-    abilityText: 'After this unit Claims, gain 1 additional Radiance.',
+    cost: 4, attunementReq: 2, power: 3, vitality: 4, keywords: ['aegis'],
+    abilityText: 'Aegis. After this unit Claims, gain 1 additional Radiance.',
     echo: echo.aegisTopVanguard(),
     flavorText: 'She plants the Spire banner, and the light follows.',
     art: ['paladin', ...GILD],
@@ -761,7 +765,7 @@ const gildspire: CardDef[] = [
   }),
   card({
     id: 'gild-sanctified-banner', name: 'Sanctified Banner', order: 'gildspire', type: 'spell', rarity: 'rare',
-    cost: 3, attunementReq: 2,
+    cost: 2, attunementReq: 2,
     abilityText: 'Each friendly Vanguard gains Aegis.',
     echo: echo.surge(1),
     flavorText: 'Raise it high, and the sun itself takes the blows.',
@@ -774,7 +778,7 @@ const gildspire: CardDef[] = [
   }),
   card({
     id: 'gild-solar-decree', name: 'Solar Decree', order: 'gildspire', type: 'spell', rarity: 'rare',
-    cost: 4, attunementReq: 2, phaseTag: 'eclipse',
+    cost: 5, attunementReq: 2, phaseTag: 'eclipse',
     abilityText:
       'Gain 1 Radiance for each Shrine where you have a Vanguard and the enemy has no Vanguard. If the Sundial is at Eclipse, gain 1 additional Radiance.',
     echo: echo.vanguardsTempPower(1),
@@ -793,7 +797,7 @@ const gildspire: CardDef[] = [
   }),
   card({
     id: 'gild-seraph-of-ninefold-bells', name: 'Seraph of Ninefold Bells', order: 'gildspire', type: 'unit', rarity: 'mythic',
-    cost: 5, attunementReq: 3, power: 3, vitality: 4,
+    cost: 5, attunementReq: 2, power: 3, vitality: 4,
     abilityText: 'Channel: Turn the Sundial forward one phase. On Dial Turn: Gain 1 Radiance.',
     echo: echo.radiance(1),
     flavorText: 'Nine bells, nine hours, nine blessings tolled across the valley.',
@@ -805,7 +809,7 @@ const gildspire: CardDef[] = [
   }),
   card({
     id: 'gild-solenne-gilt-sovereign', name: 'Solenne, the Gilt Sovereign', order: 'gildspire', type: 'unit', rarity: 'mythic',
-    cost: 6, attunementReq: 3, power: 4, vitality: 5, keywords: ['aegis'],
+    cost: 5, attunementReq: 3, power: 4, vitality: 5, keywords: ['aegis'],
     abilityText: 'Aegis. Deploy: Gain 2 Radiance.',
     echo: echo.radiance(1),
     flavorText: 'Her crown is the noon sun, worn sideways.',

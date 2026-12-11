@@ -221,14 +221,15 @@ describe('Pyrebound cards', () => {
     expect(unit(r.state, foe.instanceId)!.vitality).toBe(6 - 3 - 2);
   });
 
-  it('Zenith Brand grants +2 Power this turn, +3 at Zenith; echo gives top Vanguard +2', () => {
+  it('Zenith Brand grants +1 Power permanently, +2 at Zenith; echo gives top Vanguard +2 this turn', () => {
     const s = sb();
     const f = place(s, 'unb-prism-wisp', 0, 'crown', 'vanguard');
     const id = give(s, 0, 'pyre-zenith-brand');
     const play = (st: GameState) => act(st, { type: 'play_spell', cardInstanceId: id, target: { kind: 'unit', unitId: f.instanceId } });
-    expect(unit(play(s).state, f.instanceId)!.tempPower).toBe(2);
+    expect(unit(play(s).state, f.instanceId)).toMatchObject({ power: 2, tempPower: 0 });
+    expect(unit(act(play(s).state, { type: 'end_turn' }).state, f.instanceId)!.power).toBe(2);
     s.dial = 'zenith';
-    expect(unit(play(s).state, f.instanceId)!.tempPower).toBe(3);
+    expect(unit(play(s).state, f.instanceId)).toMatchObject({ power: 3, tempPower: 0 });
     expect(unit(act(s, { type: 'kindle', cardInstanceId: id }).state, f.instanceId)!.tempPower).toBe(2);
   });
 
@@ -494,12 +495,15 @@ describe('Gildspire cards', () => {
     expect(unit(act(s, { type: 'kindle', cardInstanceId: id }).state, v.instanceId)!.keywords).toContain('aegis');
   });
 
-  it('Gleam of Favor grants +2/+2 this turn', () => {
+  it('Gleam of Favor grants +1 Power and Aegis (both lasting)', () => {
     const s = sb();
     const t = place(s, 'unb-prism-wisp', 0, 'crown', 'vanguard');
     const r = act(s, { type: 'play_spell', cardInstanceId: give(s, 0, 'gild-gleam-of-favor'), target: { kind: 'unit', unitId: t.instanceId } });
-    expect(unit(r.state, t.instanceId)).toMatchObject({ tempPower: 2, tempVitality: 2, vitality: 3 });
-    expect(unit(act(r.state, { type: 'end_turn' }).state, t.instanceId)).toMatchObject({ tempPower: 0, vitality: 1 });
+    expect(unit(r.state, t.instanceId)).toMatchObject({ power: 2, tempPower: 0, vitality: 1 });
+    expect(unit(r.state, t.instanceId)!.keywords).toContain('aegis');
+    const after = unit(act(r.state, { type: 'end_turn' }).state, t.instanceId)!;
+    expect(after.power).toBe(2);
+    expect(after.keywords).toContain('aegis');
   });
 
   it('Dawnbell Chorister Channel gives each friendly unit at its Shrine +1 Power this turn', () => {
@@ -519,10 +523,11 @@ describe('Gildspire cards', () => {
     expect(r.state.players[0].hand.length).toBe(hand + 1); // +1 given, -1 cast, +1 drawn
   });
 
-  it('Claimwright Paladin gains 1 additional Radiance when it Claims', () => {
+  it('Claimwright Paladin has Aegis and gains 1 additional Radiance when it Claims', () => {
     const s = sb();
     const p = place(s, 'gild-claimwright-paladin', 0, 'crown', 'vanguard');
-    expect(act(s, { type: 'claim', unitId: p.instanceId }).state.players[0].radiance).toBe(3);
+    expect(p.keywords).toContain('aegis');
+    expect(act(s, { type: 'claim', unitId: p.instanceId }).state.players[0].radiance).toBe(2);
   });
 
   it('Sanctified Banner gives each friendly Vanguard Aegis', () => {

@@ -258,7 +258,7 @@ function CombatTab() {
   const actions: ReadonlyArray<{ name: string; who: string; text: string }> = [
     { name: 'Strike', who: 'Vanguard', text: 'Fight the enemy Vanguard at this Shrine (or its Sanctum if the Vanguard slot is empty). Both deal damage equal to their Power.' },
     { name: 'Volley', who: 'Volley units', text: RULES_GLOSSARY.Volley ?? '' },
-    { name: 'Claim', who: 'Vanguard', text: 'If no enemy Vanguard holds this Shrine, gain 2 Radiance (1 if an enemy Sanctum unit remains). +1 during Eclipse.' },
+    { name: 'Claim', who: 'Vanguard', text: 'If no enemy Vanguard holds this Shrine, gain 1 Radiance (2 during Eclipse).' },
     { name: 'Channel', who: 'Sanctum', text: RULES_GLOSSARY.Channel ?? '' },
     { name: 'March', who: 'Any unit', text: 'Swap between Vanguard and Sanctum at the same Shrine, or move to an empty slot at an adjacent Shrine.' },
     { name: 'Freeze', who: 'Effect', text: RULES_GLOSSARY.Freeze ?? '' },

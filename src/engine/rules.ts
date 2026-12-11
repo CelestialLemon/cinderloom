@@ -5,10 +5,10 @@
 // state plus the ordered list of events. All randomness comes from the seeded
 // mulberry32 state stored in `GameState.rngState`.
 //
-// Turn 1 rule: both players are dealt 4 cards. The starting player (index 0)
+// Turn 1 rule: both players are dealt 5 cards. The starting player (index 0)
 // skips the turn-start draw on the very first turn of the game, so they begin
-// Turn 1 with 4 cards and 1 Loom. Player 2 draws normally on their first turn,
-// beginning it with 5 cards and 1 Loom. Neither seat gets starting surgeLoom;
+// Turn 1 with 5 cards and 1 Loom. Player 2 draws normally on their first turn,
+// beginning it with 6 cards and 1 Loom. Neither seat gets starting surgeLoom;
 // the single extra card is the whole second-seat compensation (tuned in
 // M2-Tune: the old 4/5 split + P2 surgeLoom gave P2 ~68% of wins).
 
@@ -36,10 +36,13 @@ import { normalizeSeed, shuffleInPlace } from './rng';
 import {
   ADJACENT_SHRINES,
   ATTUNED_ORDERS,
+  CLAIM_RADIANCE,
   MAX_LOOM_CAP,
   OPENING_HAND,
+  SHRINE_RADIANCE,
   SHRINES,
   SLOTS,
+  TRIAD_BONUS,
   type ActionResult,
   type AttunedOrder,
   type Board,
@@ -221,8 +224,9 @@ export function getStrikeTarget(state: GameState, attacker: UnitState): UnitStat
 export function getClaimValue(state: GameState, unit: UnitState): number {
   const foe = state.players[opponentOf(unit.owner)].board[unit.shrine];
   if (unit.slot !== 'vanguard' || foe.vanguard) return 0;
-  let amount = foe.sanctum ? 1 : 2;
-  if (state.dial === 'eclipse') amount += 1;
+  let amount: number = foe.sanctum ? CLAIM_RADIANCE.screened : CLAIM_RADIANCE.open;
+  if (amount <= 0) return 0;
+  if (state.dial === 'eclipse') amount += CLAIM_RADIANCE.eclipseBonus;
   return amount;
 }
 
@@ -702,14 +706,14 @@ function resolveEndTurn(ctx: EffectContext): void {
     if (isOver(s)) return;
     const [power, enemyPower] = powers.get(shrine)!;
     ctx.events.push({ type: 'SHRINE_SCORED', player: me, shrine, power, enemyPower });
-    gainRadiance(ctx, me, 1, 'shrine');
+    gainRadiance(ctx, me, SHRINE_RADIANCE, 'shrine');
     if (isOver(s)) return;
     ctx.events.push({ type: 'SHRINE_BLESSING', player: me, shrine });
     applyShrineBlessing(ctx, me, shrine);
   }
   if (controlled.length === SHRINES.length && !isOver(s)) {
     ctx.events.push({ type: 'TRIAD_CONVERGENCE', player: me });
-    gainRadiance(ctx, me, 1, 'triad');
+    gainRadiance(ctx, me, TRIAD_BONUS, 'triad');
   }
   if (isOver(s)) return;
 
