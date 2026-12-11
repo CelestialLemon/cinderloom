@@ -1,7 +1,7 @@
 // Cinderloom — Sanctum Trial: a single-player gauntlet run.
 //
-// A run takes one deck up a five-bout ladder of Wardens: Vaelen, then Sera and
-// Oren in a seed-chosen order, then Malakor, then Malakor again as the
+// A run takes one deck up a five-bout ladder of Wardens: Vaelen, then two of Sera,
+// Oren and Morwen (chosen and ordered by the seed), then Malakor, then Malakor again as the
 // Ascendant (who starts with 3 Radiance and an extra opening card). Lose once
 // and the run ends, unless you spend the run's single Ember of Second Chance to
 // replay that bout. After each win you take one of up to three Boons: a Relic
@@ -124,10 +124,18 @@ export const TRIAL_EMBERS = 1;
 export const TRIAL_MIN_DECK = 18;
 export const TRIAL_MAX_DECK = 32;
 
-/** Vaelen → Sera/Oren (order from the seed) → Malakor → Ascendant Malakor. */
+/** The mid-ladder pool: bouts 2 and 3 are two of these three Wardens, chosen and ordered by the run seed. */
+export const TRIAL_MIDDLE_WARDENS: readonly string[] = ['sera', 'oren', 'morwen'];
+
+/** Vaelen → two of Sera / Oren / Morwen (from the seed) → Malakor → Ascendant Malakor. */
 export function buildLadder(seed: number): TrialBout[] {
   const [r] = mulberry32Step(normalizeSeed(seed ^ 0x51a7));
-  const middle = r < 0.5 ? ['sera', 'oren'] : ['oren', 'sera'];
+  // Six ordered pairs of the three mid-tier Wardens, one picked uniformly.
+  const pool = TRIAL_MIDDLE_WARDENS;
+  const k = Math.min(5, Math.floor(r * 6));
+  const first = pool[Math.floor(k / 2)]!;
+  const rest = pool.filter((id) => id !== first);
+  const middle = [first, rest[k % 2]!];
   return [
     { wardenId: 'vaelen', ascendant: false },
     { wardenId: middle[0]!, ascendant: false },

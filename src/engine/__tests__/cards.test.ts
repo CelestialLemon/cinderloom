@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CARDS,
   ORDERS,
+  cardSet,
   dealDamage,
   getCard,
   getLegalActions,
@@ -16,21 +17,38 @@ import { act, ctxFor, give, passRound, place, sandbox, types, unit } from './hel
 const HEX = /^#[0-9a-f]{6}$/i;
 
 describe('catalog integrity', () => {
-  it('has 60 unique cards, 12 per Order, 2 Mythics per Order', () => {
-    expect(CARDS).toHaveLength(60);
-    expect(new Set(CARDS.map((c) => c.id)).size).toBe(60);
-    expect(new Set(CARDS.map((c) => c.name)).size).toBe(60);
+  it('has 78 unique cards: a 60-card Core (12 per Order, 2 Mythics each) then the 18-card expansion', () => {
+    expect(CARDS).toHaveLength(78);
+    expect(new Set(CARDS.map((c) => c.id)).size).toBe(78);
+    expect(new Set(CARDS.map((c) => c.name)).size).toBe(78);
+    const core = CARDS.filter((c) => cardSet(c) === 'core');
+    const xp = CARDS.filter((c) => cardSet(c) === 'eclipse');
+    expect(core).toHaveLength(60);
+    expect(xp).toHaveLength(18);
+    // The expansion is appended, so Core catalog indices (and CL1 deck codes) are unchanged.
+    expect(CARDS.slice(0, 60).every((c) => cardSet(c) === 'core')).toBe(true);
     for (const o of ORDERS) {
-      const cards = CARDS.filter((c) => c.order === o);
+      const cards = core.filter((c) => c.order === o);
       expect(cards, o).toHaveLength(12);
       expect(cards.filter((c) => c.rarity === 'mythic'), o).toHaveLength(2);
     }
+    expect(Object.fromEntries(ORDERS.map((o) => [o, xp.filter((c) => c.order === o).length]))).toEqual({
+      pyrebound: 4,
+      tideglass: 3,
+      thornward: 4,
+      gildspire: 4,
+      unbound: 3,
+    });
+    expect(xp.filter((c) => c.rarity === 'mythic').map((c) => c.id).sort()).toEqual(['gild-aurelith-last-bell', 'tide-nyxara-unsetting-moon']);
+    // Every expansion card but one plays into Tether, Resonance or the Eclipse; Ashfall Reckoning is the Kindle-pile payoff.
+    const offTheme = xp.filter((c) => !(c.keywords?.includes('tether') || c.keywords?.includes('resonance') || /Tether|Resonance|Eclipse/.test(c.abilityText + c.kindleText)));
+    expect(offTheme.map((c) => c.id)).toEqual(['pyre-ashfall-reckoning']);
   });
 
-  it('has roughly 42 units and 18 spells across a 1–7 curve', () => {
+  it('has 56 units and 22 spells across a 1–7 curve', () => {
     const units = CARDS.filter((c) => c.type === 'unit').length;
-    expect(units).toBe(42);
-    expect(CARDS.length - units).toBe(18);
+    expect(units).toBe(56);
+    expect(CARDS.length - units).toBe(22);
     const costs = new Set(CARDS.map((c) => c.cost));
     for (let i = 1; i <= 7; i++) expect(costs.has(i), `cost ${i}`).toBe(true);
     for (const c of CARDS) {
@@ -62,7 +80,7 @@ describe('catalog integrity', () => {
 
     // Keywords are printed in the ability text, and Armor N matches the armor field.
     const kw = c.keywords ?? [];
-    const label: Record<string, string> = { swift: 'Swift.', volley: 'Volley', aegis: 'Aegis', quickblade: 'Quickblade', stalwart: 'Stalwart' };
+    const label: Record<string, string> = { swift: 'Swift.', volley: 'Volley', aegis: 'Aegis', quickblade: 'Quickblade', stalwart: 'Stalwart', tether: 'Tether.', resonance: 'Resonance:' };
     for (const k of kw) if (k !== 'armor') expect(c.abilityText).toContain(label[k]);
     expect(kw.includes('armor')).toBe((c.armor ?? 0) > 0);
     if ((c.armor ?? 0) > 0) expect(c.abilityText).toContain(`Armor ${c.armor}.`);
@@ -77,6 +95,9 @@ describe('catalog integrity', () => {
     expect(/On Death:/.test(c.abilityText)).toBe(!!fx.death);
     expect(/Claims/.test(c.abilityText)).toBe(!!fx.claim);
     expect(/Whenever you cast a spell/.test(c.abilityText)).toBe(!!fx.friendlySpell);
+    // Resonance: the keyword, the "Resonance:" text and the hook always come together.
+    expect(/Resonance:/.test(c.abilityText)).toBe(!!fx.resonance);
+    expect(!!c.keywords?.includes('resonance')).toBe(!!fx.resonance);
     // Phase-tagged cards reference their phase.
     if (c.phaseTag) expect(c.abilityText.toLowerCase()).toContain(c.phaseTag);
   });

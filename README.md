@@ -54,6 +54,18 @@ another slot. Six keywords add tactical depth:
 | **Aegis** | Prevents the first instance of damage, then breaks |
 | **Stalwart** | Cannot be Frozen, moved or returned to hand by enemy effects |
 
+### Expansion: Embers of the Long Eclipse
+The catalog is the 60-card **Core** set plus an 18-card expansion: 3 to 4 cards
+per Order, 3 Unbound cards and 2 Mythics. The expansion adds two mechanics:
+
+| Mechanic | Effect |
+| --- | --- |
+| **Tether** | While in a Sanctum, takes the damage meant for the friendly Vanguard at its Shrine (its own Armor and Aegis apply) |
+| **Resonance:** | Triggers at the end of your turn if you control that unit's Shrine, after the Shrine scores |
+
+Expansion cards carry an eclipsed-sun mark. The Deck Workshop's **Set** filter
+shows Core or expansion cards only.
+
 The in-game **Field Guide** (the ? button, or *Field Guide* on any screen) has
 the full illustrated rules.
 
@@ -61,17 +73,17 @@ the full illustrated rules.
 
 ## Game modes
 
-- **Quick Battle**: pick one of four curated decks (or a saved deck), pick one
-  of four AI Wardens from *Standard* to *Master*, and start the match. Two
+- **Quick Battle**: pick one of five curated decks (or a saved deck), pick one
+  of five AI Wardens from *Standard* to *Master*, and start the match. Two
   clicks from the title screen.
 - **Sanctum Draft**: choose an Order pairing, then take one pair from three
   pedestals for 12 rounds. Rounds 6 and 12 are **Mythic Convergences**. You
   always end with a legal 24-card deck that you can take into battle or save.
-- **Deck Workshop**: browse all 60 cards with Order, type, cost and phase
-  filters, tune a starter list or build your own, check the cost curve, and
+- **Deck Workshop**: browse all 78 cards with Order, type, cost, phase and
+  set filters, tune a starter list or build your own, check the cost curve, and
   share decks as `CL1-` deck codes.
 - **Sanctum Trial**: a roguelite gauntlet. Take a starter, saved or freshly
-  drafted deck through five bouts: Vaelen, then Sera and Oren in either order,
+  drafted deck through five bouts: Vaelen, then two of Sera, Oren and Morwen,
   then Malakor, then an *Ascendant* Malakor who starts with 3 Radiance and an
   extra card. After each win, pick one of three Boons: recruit a card, remove a
   card, **Gild** a card (units +1 Power, spells cost 1 less), or take one of ten
@@ -128,7 +140,7 @@ if your browser is installed somewhere else. Run `npm run build` first.
 ## Project layout
 
 ```
-src/engine/   pure TypeScript rules engine, 60-card catalog, AI, draft, Trial, simulator
+src/engine/   pure TypeScript rules engine, 78-card catalog, AI, draft, Trial, simulator
 src/art/      procedural SVG card art, order emblems, Warden portraits, icons
 src/audio/    Web Audio sound engine
 src/ui/       React screens (Hub, Draft, Workshop, Trial, Battlefield) and shared components

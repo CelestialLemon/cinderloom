@@ -231,8 +231,8 @@ async function assertHubComposition(page: Page, label: string): Promise<void> {
     };
   });
   assert(m, `${label}: Warden and deck lists render`);
-  assert(m.wardens.length === 4 && m.wardens.every((w) => w.inList && w.inView) && !m.listClipped, `${label}: all 4 Wardens fully visible — no clipping (list scroll ${m.listClipped ? 'clipped' : 'none'})`);
-  assert(m.decks.length === 4 && m.decks.every(Boolean) && !m.deckClipped, `${label}: all 4 Curated Decks fully visible`);
+  assert(m.wardens.length === 5 && m.wardens.every((w) => w.inList && w.inView) && !m.listClipped, `${label}: all 5 Wardens fully visible — no clipping (list scroll ${m.listClipped ? 'clipped' : 'none'})`);
+  assert(m.decks.length === 5 && m.decks.every(Boolean) && !m.deckClipped, `${label}: all 5 Curated Decks fully visible`);
   for (const c of m.ctas) assert(c.bottom <= m.ih + 0.5, `${label}: “${c.name}” sits within the viewport (bottom ${Math.round(c.bottom)} ≤ ${m.ih})`);
 }
 
@@ -1070,6 +1070,30 @@ async function journeyTrial(page: Page): Promise<void> {
   assert(true, 'Abandon leaves the Trial run screen');
 }
 
+// ---------------------------------------------------------------- expansion (Embers of the Long Eclipse)
+
+async function journeyExpansion(page: Page): Promise<void> {
+  step('Journey 6 — Expansion cards in the Deck Workshop');
+  await page.setViewportSize(VIEW_1440);
+  await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: /Deck Workshop/ }).first().click();
+  await page.getByRole('heading', { name: 'Deck Workshop', level: 1 }).waitFor();
+  const libCount = page.locator('section span', { hasText: /^\d+ \/ \d+ cards$/ });
+  const parse = async () => Number(/^(\d+)/.exec((await libCount.textContent()) ?? '')?.[1]);
+  await page.getByTestId('set-filter-eclipse').click();
+  const xp = await parse();
+  assert(xp === 18, `Workshop: Set → Embers shows the 18 expansion cards (${xp})`);
+  const aurelith = page.locator('section [title="Aurelith, the Last Bell"]').first();
+  await aurelith.waitFor();
+  assert(await aurelith.isVisible(), 'Workshop: an expansion card (Aurelith, the Last Bell) renders under the Embers filter');
+  const marks = await page.locator('section svg[data-set="eclipse"]').count();
+  assert(marks >= 18, `Workshop: expansion cards carry the eclipse set mark (${marks})`);
+  const setRow = page.locator('section div.flex-wrap', { has: page.locator(':scope > span', { hasText: /^Set$/ }) });
+  await setRow.getByRole('button', { name: 'Core', exact: true }).click();
+  const core = await parse();
+  assert(core === 60 && (await page.locator('section svg[data-set="eclipse"]').count()) === 0, `Workshop: Set → Core shows the 60 Core cards and no expansion marks (${core})`);
+}
+
 // ---------------------------------------------------------------- main
 
 async function main(): Promise<void> {
@@ -1087,6 +1111,14 @@ async function main(): Promise<void> {
 
     browser = await chromium.launch({ executablePath, headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
     const context = await browser.newContext({ viewport: VIEW_1440, deviceScaleFactor: 1 });
+    // Battle FX in "Reduced" mode (short fades, no flights) keeps the run fast and deterministic.
+    await context.addInitScript(() => {
+      try {
+        if (!localStorage.getItem('cinderloom.fx.animations')) localStorage.setItem('cinderloom.fx.animations', 'reduced');
+      } catch {
+        /* storage unavailable */
+      }
+    });
     const page = await context.newPage();
     page.setDefaultTimeout(15_000);
     page.on('console', (msg) => {
@@ -1100,6 +1132,7 @@ async function main(): Promise<void> {
     await journeyWorkshop(page);
     await journeyBattle(page);
     await journeyTrial(page);
+    await journeyExpansion(page);
 
     step('Global guards');
     assert(errors.length === 0, `0 console errors / page errors across the run${errors.length ? `:\n    ${errors.join('\n    ')}` : ''}`);

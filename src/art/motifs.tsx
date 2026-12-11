@@ -1132,6 +1132,391 @@ const lastPrism: MotifRenderer = (c) => (
   </g>
 );
 
+// ---------------------------------------------------------------- EXPANSION: Embers of the Long Eclipse
+//
+// Shared signature: an eclipsed sun (dark disc with a burning corona) hangs in
+// the sky, and Tether bonds are drawn as glowing silver threads.
+
+/** The Long Eclipse: a dark disc ringed by the card's accent corona. */
+function EclipseDisc({ c, x, y, r, o = 1 }: { c: MotifCtx; x: number; y: number; r: number; o?: number }) {
+  return (
+    <g opacity={o}>
+      <circle cx={x} cy={y} r={r * 1.7} fill={c.focal} opacity={0.55} />
+      <path d={raysPath(x, y, r * 1.08, r * 1.45, 18)} stroke={c.accent} strokeWidth={0.9} strokeOpacity={0.55} strokeLinecap="round" />
+      <circle cx={x} cy={y} r={r * 1.06} fill="none" stroke={c.light} strokeWidth={1.6} filter={c.glow} />
+      <circle cx={x} cy={y} r={r} fill="#05040a" />
+      <circle cx={x} cy={y} r={r} fill="none" stroke={c.accent} strokeWidth={0.8} strokeOpacity={0.8} />
+    </g>
+  );
+}
+
+/** A glowing tether thread between two points, with a slight sag. */
+function Thread({ c, x1, y1, x2, y2, sag = 8 }: { c: MotifCtx; x1: number; y1: number; x2: number; y2: number; sag?: number }) {
+  const d = `M${x1} ${y1} Q${(x1 + x2) / 2} ${(y1 + y2) / 2 + sag} ${x2} ${y2}`;
+  return (
+    <g>
+      <path d={d} fill="none" stroke={c.accent} strokeWidth={3.2} strokeOpacity={0.35} filter={c.soft} />
+      <path d={d} fill="none" stroke="#e5e7eb" strokeWidth={1} strokeDasharray="3 2" />
+      <circle cx={x1} cy={y1} r={1.8} fill={c.light} filter={c.glow} />
+      <circle cx={x2} cy={y2} r={1.8} fill={c.light} filter={c.glow} />
+    </g>
+  );
+}
+
+/** Concentric Resonance rings rising from a point (a Shrine answering). */
+function Rings({ c, x, y, n = 3, r = 10 }: { c: MotifCtx; x: number; y: number; n?: number; r?: number }) {
+  return (
+    <g fill="none" stroke={c.accent} strokeLinecap="round">
+      {Array.from({ length: n }, (_, i) => (
+        <path key={i} d={arcPath(x, y, r + i * r * 0.8, 200, 340)} strokeWidth={1.4 - i * 0.3} strokeOpacity={0.85 - i * 0.22} />
+      ))}
+    </g>
+  );
+}
+
+// Pyrebound
+
+const raider: MotifRenderer = (c) => (
+  <g>
+    <EclipseDisc c={c} x={176} y={36} r={14} />
+    <path d="M40 140 Q80 118 120 128 Q160 118 210 140 Z" fill={c.primary} opacity={0.5} filter={c.soft} />
+    {[70, 104, 150, 186].map((x, i) => (
+      <path key={i} d={`M${x} 140 Q${x - 6} ${126 - (i % 2) * 8} ${x + 2} ${114 - (i % 2) * 6} Q${x + 6} ${126} ${x + 8} 140 Z`} fill={c.accent} opacity={0.75} filter={c.glow} />
+    ))}
+    <Shadow x={116} w={30} />
+    <g transform="translate(116 140) scale(1.35)">
+      <path d="M-6 -26 L-16 -2 M6 -26 L12 -2" stroke={c.shade} strokeWidth={6} strokeLinecap="round" />
+      <path d="M-11 -26 Q-14 -44 -2 -48 Q11 -46 11 -28 Q0 -22 -11 -26 Z" fill={c.body} {...rim(c, 0.7)} />
+      <path d="M6 -42 Q18 -46 24 -56" stroke={c.shade} strokeWidth={4.5} strokeLinecap="round" fill="none" />
+      <path d="M22 -54 L34 -62 L30 -52 L36 -50 L24 -48 Z" fill={c.shade} {...gold(c, 0.7)} />
+      <path d="M-6 -42 Q-18 -38 -22 -30" stroke={c.shade} strokeWidth={4} strokeLinecap="round" fill="none" />
+      <circle cx={0} cy={-55} r={6.5} fill={c.shade} {...rim(c, 0.7)} />
+      <path d="M-5 -60 L-10 -68 L-3 -62 M5 -60 L10 -68 L3 -62" fill={c.shade} stroke={c.metal} strokeWidth={0.8} />
+      <Eyes c={c} x={0} y={-55} gap={4.5} r={1.1} />
+    </g>
+    <Rings c={c} x={116} y={140} n={3} r={44} />
+  </g>
+);
+
+const thrall: MotifRenderer = (c) => (
+  <g>
+    <Aura c={c} x={150} y={70} r={44} />
+    <Shadow x={150} w={30} />
+    <Knight c={c} x={150} y={128} s={1.2}>
+      <path d="M12 -38 L22 -52" stroke={c.shade} strokeWidth={4} strokeLinecap="round" />
+      <path d="M22 -52 L26 -74" {...gold(c, 1.6)} />
+    </Knight>
+    <Shadow x={78} w={22} />
+    <g transform="translate(78 140) scale(1.1)">
+      <path d="M-14 0 Q-16 -22 -6 -34 Q0 -38 6 -34 Q16 -22 14 0 Z" fill={c.body} {...rim(c, 0.8)} />
+      <circle cx={0} cy={-40} r={7} fill={c.shade} {...rim(c, 0.8)} />
+      <Eyes c={c} x={0} y={-40} gap={4} r={1} />
+      <path d="M-10 -22 L10 -22 M-11 -14 L11 -14" stroke={c.metal} strokeWidth={1.4} />
+      <circle cx={0} cy={-22} r={3} fill={c.hot} filter={c.glow} />
+    </g>
+    {[0, 1, 2, 3, 4, 5].map((i) => (
+      <ellipse key={i} cx={86 + i * 9} cy={114 - i * 4.4} rx={4} ry={2.6} transform={`rotate(-26 ${86 + i * 9} ${114 - i * 4.4})`} fill="none" stroke={c.metal} strokeWidth={1.5} />
+    ))}
+    <Thread c={c} x1={80} y1={118} x2={142} y2={90} sag={4} />
+  </g>
+);
+
+const ashfall: MotifRenderer = (c) => (
+  <g>
+    <EclipseDisc c={c} x={120} y={34} r={18} />
+    {[
+      [58, 52, 9],
+      [92, 70, 6],
+      [150, 62, 8],
+      [184, 50, 6],
+      [124, 92, 11],
+      [72, 100, 5],
+      [170, 100, 7],
+    ].map(([x, y, r], i) => (
+      <g key={i}>
+        <path d={`M${x} ${y} L${x - r * 0.8} ${y - r * 3.2}`} stroke={c.primary} strokeWidth={r * 0.9} strokeOpacity={0.4} strokeLinecap="round" filter={c.soft} />
+        <circle cx={x} cy={y} r={r * 0.55} fill={c.hot} filter={c.glow} />
+      </g>
+    ))}
+    <path d="M20 150 Q70 128 120 136 Q170 128 220 150 Z" fill={c.shade} {...rim(c, 0.8)} />
+    <Aura c={c} x={124} y={134} r={28} />
+    <path d={raysPath(124, 134, 6, 20, 9, 180, 180)} stroke={c.accent} strokeWidth={1.4} strokeLinecap="round" />
+    <Core c={c} x={124} y={134} r={5} />
+  </g>
+);
+
+const champion: MotifRenderer = (c) => (
+  <g>
+    <EclipseDisc c={c} x={62} y={40} r={13} />
+    <Aura c={c} x={130} y={70} r={50} />
+    <Shadow x={124} w={40} />
+    <Knight c={c} x={124} y={140} s={1.5}>
+      <path d="M-12 -38 L-22 -26" stroke={c.shade} strokeWidth={4.5} strokeLinecap="round" />
+      <path d="M12 -38 Q22 -46 26 -58" stroke={c.shade} strokeWidth={4.5} strokeLinecap="round" fill="none" />
+      <path d="M-6 -62 Q0 -74 10 -70 Q2 -66 2 -62 Z" fill={c.accent} filter={c.glow} />
+    </Knight>
+    <path d="M162 54 L200 4" stroke={c.accent} strokeWidth={7} strokeLinecap="round" filter={c.glow} opacity={0.75} />
+    <path d="M162 54 L200 4" stroke={c.light} strokeWidth={2} strokeLinecap="round" />
+    <path d="M154 50 L170 60" {...gold(c, 2.6)} />
+    {[0, 1, 2].map((i) => (
+      <path key={i} d={`M${176 + i * 8} ${40 - i * 12} q6 -8 2 -14 q-2 6 -8 8 z`} fill={c.primary} filter={c.glow} />
+    ))}
+    <Rings c={c} x={124} y={140} n={2} r={50} />
+  </g>
+);
+
+// Tideglass
+
+const tender: MotifRenderer = (c) => (
+  <g>
+    <Aura c={c} x={120} y={110} r={40} />
+    <ellipse cx={120} cy={132} rx={44} ry={10} fill={c.shade} {...rim(c, 1)} />
+    <ellipse cx={120} cy={130} rx={36} ry={6} fill={c.primary} opacity={0.8} />
+    <ellipse cx={120} cy={130} rx={20} ry={3} fill={c.hot} filter={c.glow} opacity={0.7} />
+    <path d="M82 130 L86 98 M158 130 L154 98 M80 98 L160 98" stroke={c.shade} strokeWidth={4} strokeLinecap="round" />
+    <Robed c={c} x={84} y={126} s={1.15}>
+      <path d="M6 -36 Q14 -40 22 -44" stroke={c.shade} strokeWidth={3.5} strokeLinecap="round" />
+    </Robed>
+    <Thread c={c} x1={108} y1={74} x2={168} y2={46} sag={-6} />
+    <path d="M168 46 L176 30 M168 46 L182 44" stroke={c.accent} strokeWidth={1} strokeOpacity={0.7} />
+    <path d={starPath(176, 34, 7, 2.4, 6)} fill={c.light} filter={c.glow} />
+    <path d="M110 98 Q120 92 130 98" fill="none" stroke={c.light} strokeWidth={0.8} strokeOpacity={0.6} />
+  </g>
+);
+
+const oracle: MotifRenderer = (c) => (
+  <g>
+    <EclipseDisc c={c} x={120} y={36} r={15} />
+    <path d="M30 128 Q120 108 210 128 L210 160 L30 160 Z" fill={c.primary} opacity={0.45} filter={c.soft} />
+    <Rings c={c} x={120} y={128} n={3} r={34} />
+    <Shadow x={120} w={28} />
+    <Robed c={c} x={120} y={140} s={1.4}>
+      <path d="M-8 -38 Q-18 -46 -22 -60 M8 -38 Q18 -46 22 -60" fill="none" stroke={c.shade} strokeWidth={4} strokeLinecap="round" />
+      <path d="M-3 -50 L3 -50" stroke={c.accent} strokeWidth={1.4} filter={c.glow} />
+    </Robed>
+    {[
+      [88, 50],
+      [152, 50],
+    ].map(([x, y], i) => (
+      <g key={i}>
+        <circle cx={x} cy={y} r={7} fill={c.focal} />
+        <path d={polygonPath(x, y, 5, 6)} fill={c.light} filter={c.glow} opacity={0.85} />
+      </g>
+    ))}
+  </g>
+);
+
+const moon: MotifRenderer = (c) => (
+  <g>
+    <EclipseDisc c={c} x={120} y={58} r={36} />
+    <path d={raysPath(120, 58, 44, 70, 24)} stroke={c.accent} strokeWidth={0.8} strokeOpacity={0.4} />
+    <path d="M120 70 Q92 98 84 150 L156 150 Q148 98 120 70 Z" fill={c.body} {...rim(c, 1)} />
+    <path d="M88 150 Q100 120 96 104 Q108 118 112 146 M152 150 Q140 120 144 104 Q132 118 128 146" fill={c.primary} opacity={0.7} filter={c.soft} />
+    <path d="M104 86 Q80 80 64 92 M136 86 Q160 80 176 92" fill="none" stroke={c.shade} strokeWidth={4} strokeLinecap="round" />
+    <circle cx={120} cy={80} r={9} fill={c.shade} {...rim(c, 0.9)} />
+    <path d="M111 74 Q120 62 129 74" fill="none" stroke={c.light} strokeWidth={1.4} filter={c.glow} />
+    <Eyes c={c} x={120} y={81} gap={6} r={1.3} />
+    {[
+      [60, 96],
+      [180, 96],
+      [44, 130],
+      [196, 130],
+    ].map(([x, y], i) => (
+      <path key={i} d={starPath(x, y, 6, 1.6, 6)} fill="#e0f2fe" filter={c.glow} opacity={0.85} />
+    ))}
+  </g>
+);
+
+// Thornward
+
+const keeper: MotifRenderer = (c) => (
+  <g>
+    <Aura c={c} x={120} y={84} r={48} />
+    <Shadow x={150} w={26} />
+    <Knight c={c} x={150} y={132} s={1.15} />
+    <path d="M58 150 Q60 112 76 96 Q88 84 100 92 Q110 104 102 150 Z" fill={c.body} {...rim(c, 1)} />
+    <path d="M70 100 Q58 80 64 62 Q72 78 80 88 M94 94 Q104 72 98 56 Q90 74 86 88" fill={c.primary} {...rim(c, 0.8)} />
+    <Eyes c={c} x={84} y={108} gap={8} r={1.6} />
+    <path d="M100 112 Q118 100 128 108 Q138 116 146 100" fill="none" stroke={c.shade} strokeWidth={4} strokeLinecap="round" />
+    <path d="M100 112 Q118 100 128 108 Q138 116 146 100" fill="none" stroke={c.accent} strokeWidth={1} filter={c.glow} />
+    {[112, 126, 140].map((x, i) => (
+      <path key={i} d={`M${x} ${106 - (i % 2) * 2} l3 -5 l2 5`} fill="none" stroke={c.accent} strokeWidth={0.8} />
+    ))}
+    <path d="M64 120 L96 120 M66 132 L98 132" stroke={c.metal} strokeWidth={1} strokeOpacity={0.6} />
+  </g>
+);
+
+const shepherd: MotifRenderer = (c) => (
+  <g>
+    <Aura c={c} x={120} y={96} r={50} />
+    <path d="M30 140 Q120 112 210 140 L210 160 L30 160 Z" fill={c.primary} opacity={0.6} />
+    {[56, 82, 166, 190].map((x, i) => (
+      <ellipse key={i} cx={x} cy={136 - (i % 2) * 4} rx={12} ry={7} fill={c.body} {...rim(c, 0.8)} />
+    ))}
+    <Rings c={c} x={120} y={140} n={3} r={36} />
+    <Shadow x={120} w={24} />
+    <Robed c={c} x={120} y={140} s={1.3}>
+      <path d="M10 -36 Q20 -40 22 -48" fill="none" stroke={c.shade} strokeWidth={3.5} strokeLinecap="round" />
+    </Robed>
+    <path d="M148 140 L146 66 Q146 54 156 56 Q164 60 158 68" fill="none" stroke={c.shade} strokeWidth={3} strokeLinecap="round" />
+    <path d="M146 92 Q138 86 140 78 Q148 82 146 92 Z M147 108 Q156 102 156 94 Q148 98 147 108 Z" fill={c.accent} opacity={0.85} />
+    <circle cx={158} cy={64} r={3} fill={c.light} filter={c.glow} />
+  </g>
+);
+
+const rootbind: MotifRenderer = (c) => (
+  <g>
+    <Aura c={c} x={120} y={80} r={56} />
+    <path d="M80 150 Q84 110 70 80 Q62 64 70 44" fill="none" stroke={c.shade} strokeWidth={9} strokeLinecap="round" />
+    <path d="M160 150 Q156 110 170 80 Q178 64 170 44" fill="none" stroke={c.shade} strokeWidth={9} strokeLinecap="round" />
+    <path d="M72 60 Q120 96 168 60 M74 84 Q120 116 166 84 M80 110 Q120 136 160 110" fill="none" stroke={c.primary} strokeWidth={4} strokeLinecap="round" />
+    <path d="M72 60 Q120 96 168 60 M74 84 Q120 116 166 84 M80 110 Q120 136 160 110" fill="none" stroke={c.accent} strokeWidth={1} filter={c.glow} />
+    <path d="M70 44 Q58 36 60 26 Q70 32 70 44 Z M170 44 Q182 36 180 26 Q170 32 170 44 Z" fill={c.accent} />
+    <circle cx={120} cy={92} r={9} fill={c.focal} />
+    <path d={starPath(120, 92, 8, 3, 4)} fill={c.light} filter={c.glow} />
+  </g>
+);
+
+const bastion: MotifRenderer = (c) => (
+  <g>
+    <EclipseDisc c={c} x={186} y={30} r={11} o={0.9} />
+    <path d="M40 62 Q60 18 112 20 Q150 16 176 50 Q160 58 140 52 Q122 62 100 54 Q72 66 40 62 Z" fill={c.primary} {...rim(c, 1)} />
+    <path d="M90 150 Q96 110 92 78 L104 56 L124 56 L132 78 Q128 110 140 150 Z" fill={c.shade} {...rim(c, 1.1)} />
+    <path d="M98 150 Q102 118 100 92 M130 150 Q124 118 126 92" fill="none" stroke={c.accent} strokeWidth={0.8} strokeOpacity={0.6} />
+    <path d="M100 96 L124 96 L122 120 Q112 128 102 120 Z" fill={c.secondary} {...gold(c, 1)} />
+    <Eyes c={c} x={112} y={84} gap={9} r={1.8} />
+    <Knight c={c} x={176} y={142} s={0.95} />
+    <Thread c={c} x1={134} y1={106} x2={168} y2={104} sag={10} />
+    <Rings c={c} x={112} y={150} n={2} r={58} />
+  </g>
+);
+
+// Gildspire
+
+const squire: MotifRenderer = (c) => (
+  <g>
+    <Aura c={c} x={110} y={92} r={44} />
+    <Shadow x={160} w={30} />
+    <Knight c={c} x={160} y={136} s={1.25}>
+      <path d="M12 -38 L20 -60" {...gold(c, 1.6)} />
+    </Knight>
+    <Shadow x={92} w={20} />
+    <g transform="translate(92 140) scale(1.05)">
+      <path d="M-9 0 L-7 -16 M9 0 L7 -16" stroke={c.shade} strokeWidth={5} strokeLinecap="round" />
+      <path d="M-10 -14 Q-12 -32 0 -36 Q12 -32 10 -14 Q0 -10 -10 -14 Z" fill={c.body} {...rim(c, 0.8)} />
+      <circle cx={0} cy={-42} r={6} fill={c.shade} {...gold(c, 0.8)} />
+    </g>
+    <path d="M100 74 Q114 56 128 74 L126 104 Q114 114 102 104 Z" fill={c.metal} stroke={c.shade} strokeWidth={0.8} filter={c.glow} />
+    <path d={starPath(114, 88, 7, 2.6, 4)} fill={c.primary} />
+    <circle cx={114} cy={88} r={24} fill="none" stroke={c.light} strokeWidth={1.2} strokeDasharray="3 3" />
+    <Thread c={c} x1={126} y1={100} x2={152} y2={100} sag={6} />
+  </g>
+);
+
+const vigil: MotifRenderer = (c) => (
+  <g>
+    <EclipseDisc c={c} x={60} y={36} r={12} />
+    <path d="M140 150 L140 52 Q140 30 162 30 Q184 30 184 52 L184 150 Z" fill={c.shade} {...gold(c, 1.2)} />
+    <path d="M150 74 Q150 56 162 56 Q174 56 174 74 L174 96 L150 96 Z" fill={c.focal} />
+    <path d="M154 96 L154 78 Q154 66 162 66 Q170 66 170 78 L170 96 Z" fill={c.hot} filter={c.glow} opacity={0.85} />
+    <path d="M162 30 L162 18 M156 22 L168 22" {...gold(c, 1.6)} />
+    <Shadow x={102} w={28} />
+    <Knight c={c} x={102} y={140} s={1.3}>
+      <path d="M-22 -40 L-2 -40 L-2 -16 Q-12 -6 -22 -16 Z" fill={c.secondary} stroke={c.metal} strokeWidth={1} />
+      <circle cx={-12} cy={-28} r={3} fill={c.primary} />
+    </Knight>
+    <Rings c={c} x={162} y={150} n={2} r={30} />
+  </g>
+);
+
+const sunless: MotifRenderer = (c) => (
+  <g>
+    <EclipseDisc c={c} x={120} y={50} r={30} />
+    {[0, 1, 2, 3, 4].map((i) => (
+      <ellipse key={i} cx={120} cy={140 - i * 6} rx={22} ry={5.5} fill={c.metal} stroke={c.shade} strokeWidth={0.8} />
+    ))}
+    {[
+      [70, 128],
+      [170, 128],
+    ].map(([x, y], i) => (
+      <g key={i}>
+        <rect x={x - 5} y={y - 14} width={10} height={22} rx={1.5} fill={c.secondary} stroke={c.metal} strokeWidth={0.8} />
+        <path d={`M${x} ${y - 14} q-4 -8 0 -14 q4 6 0 14 z`} fill={c.hot} filter={c.glow} />
+      </g>
+    ))}
+    <path d="M120 82 L120 108" stroke={c.light} strokeWidth={1} strokeDasharray="2 3" strokeOpacity={0.8} />
+    <Spark c={c} x={120} y={112} r={6} />
+  </g>
+);
+
+const lastBell: MotifRenderer = (c) => (
+  <g>
+    <EclipseDisc c={c} x={120} y={44} r={24} o={0.85} />
+    <path d="M70 26 L170 26" {...gold(c, 4)} />
+    <path d="M120 26 L120 46" {...gold(c, 3)} />
+    <path d="M120 46 Q88 50 86 96 Q84 118 72 128 L168 128 Q156 118 154 96 Q152 50 120 46 Z" fill={c.metal} stroke={c.shade} strokeWidth={1.2} filter={c.glow} />
+    <path d="M94 80 Q120 72 146 80 M90 104 Q120 96 150 104" fill="none" stroke={c.shade} strokeWidth={1} strokeOpacity={0.6} />
+    <path d="M72 128 L168 128" stroke={c.shade} strokeWidth={2} />
+    <circle cx={120} cy={136} r={7} fill={c.shade} {...gold(c, 1)} />
+    <circle cx={120} cy={136} r={3} fill={c.hot} filter={c.glow} />
+    <Rings c={c} x={120} y={128} n={3} r={58} />
+    <Wing c={c} x={78} y={92} s={0.9} />
+    <Wing c={c} x={162} y={92} s={0.9} flip />
+  </g>
+);
+
+// Unbound
+
+const tetherling: MotifRenderer = (c) => (
+  <g>
+    <EclipseDisc c={c} x={176} y={34} r={12} />
+    <Aura c={c} x={92} y={92} r={34} />
+    <path d="M92 70 Q74 76 76 96 Q78 116 92 120 Q84 108 88 96 Q90 86 98 82 Q104 90 100 104 Q110 92 106 80 Q102 70 92 70 Z" fill={c.shade} {...rim(c, 1)} />
+    <Eyes c={c} x={92} y={92} gap={6} r={1.6} />
+    <Thread c={c} x1={104} y1={96} x2={160} y2={110} sag={-14} />
+    <Shadow x={168} w={24} />
+    <Knight c={c} x={168} y={140} s={1} />
+    {[60, 124, 70].map((x, i) => (
+      <Spark key={i} c={c} x={x} y={50 + i * 34} r={4} />
+    ))}
+  </g>
+);
+
+const orrery: MotifRenderer = (c) => (
+  <g>
+    <Aura c={c} x={120} y={78} r={56} />
+    <EclipseDisc c={c} x={120} y={78} r={13} />
+    {[
+      [32, 10, -12, 0],
+      [48, 16, 18, 1],
+      [64, 22, -6, 2],
+    ].map(([rx, ry, rot, i]) => (
+      <g key={i} transform={`rotate(${rot} 120 78)`}>
+        <ellipse cx={120} cy={78} rx={rx} ry={ry} fill="none" {...gold(c, 1.2)} />
+        <circle cx={120 + rx! * (i === 1 ? -1 : 1)} cy={78} r={4 - i! * 0.6} fill={c.light} filter={c.glow} />
+      </g>
+    ))}
+    <path d="M120 100 L120 136 M102 140 L138 140 L132 132 L108 132 Z" fill={c.shade} {...gold(c, 1.2)} />
+    <path d={gearPath(120, 136, 9, 8, 2.5)} fill={c.shade} {...gold(c, 0.7)} />
+  </g>
+);
+
+const unthread: MotifRenderer = (c) => (
+  <g>
+    <Aura c={c} x={120} y={80} r={56} />
+    <path d="M30 70 Q70 88 106 80" fill="none" stroke="#e5e7eb" strokeWidth={1.2} strokeDasharray="3 2" />
+    <path d="M210 92 Q170 74 134 82" fill="none" stroke="#e5e7eb" strokeWidth={1.2} strokeDasharray="3 2" />
+    <path d="M106 80 Q110 72 104 64 M134 82 Q130 92 138 98" fill="none" stroke={c.accent} strokeWidth={1.2} filter={c.glow} />
+    <g transform="rotate(-38 120 82)">
+      <path d="M86 82 L148 78 L154 82 L148 86 Z" fill={c.metal} stroke={c.shade} strokeWidth={0.8} filter={c.glow} />
+      <path d="M78 82 L90 82" stroke={c.shade} strokeWidth={5} strokeLinecap="round" />
+    </g>
+    <path d={raysPath(120, 82, 8, 22, 10)} stroke={c.light} strokeWidth={1} strokeLinecap="round" strokeOpacity={0.8} />
+    <Core c={c} x={120} y={82} r={4} />
+    <Spark c={c} x={168} y={40} r={6} />
+  </g>
+);
+
 // ---------------------------------------------------------------- registry
 
 export const MOTIFS: Readonly<Record<string, MotifRenderer>> = {
@@ -1200,6 +1585,25 @@ export const MOTIFS: Readonly<Record<string, MotifRenderer>> = {
   'rift-colossus': riftColossus,
   gnomon,
   'last-prism': lastPrism,
+  // Expansion: Embers of the Long Eclipse
+  raider,
+  thrall,
+  ashfall,
+  champion,
+  tender,
+  oracle,
+  moon,
+  keeper,
+  shepherd,
+  rootbind,
+  bastion,
+  squire,
+  vigil,
+  sunless,
+  'last-bell': lastBell,
+  tetherling,
+  orrery,
+  unthread,
 };
 
 export const MOTIF_KEYS: readonly string[] = Object.keys(MOTIFS);

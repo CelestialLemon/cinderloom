@@ -1,14 +1,14 @@
 // Headless balance & stress simulation harness.
 //
-//   npm run sim            # default 96 games
-//   npm run sim -- 960     # scale up (rounded up to whole 96-game passes)
+//   npm run sim            # one schedule pass (SCHEDULE_PASS_GAMES games)
+//   npm run sim -- 960     # scale up (rounded up to whole passes)
 //   npm run sim -- 960 --cards   # add per-card play / Kindle / win-rate tables
 //
 // Exercises full AI-vs-AI matches and verifies there are no crashes, no
 // illegal actions and no turn-limit timeouts.
 
 import { chooseAiAction, chooseAiMulligan } from './ai';
-import { STARTER_DECKS, WARDENS, type WardenTier } from './decks';
+import { STARTER_DECKS, WARDENS, WARDEN_TIERS, type WardenTier } from './decks';
 import { applyAction, createGame, getCardCost, getLegalActions, isLegalAction } from './rules';
 import { getCard } from './cards';
 import { findUnit } from './effects';
@@ -318,7 +318,13 @@ export function chooseBotAction(state: GameState, bot: BotKind): GameAction {
 
 // ---------------------------------------------------------------- schedule
 
-/** Build the match schedule. One pass = 96 games; `passes` repeats with fresh seeds. */
+/**
+ * Games in one schedule pass: starters × Wardens × 4, plus 4 mirrors and 4
+ * skill-gap games per starter (5 starters × 5 Wardens → 140).
+ */
+export const SCHEDULE_PASS_GAMES = STARTER_DECKS.length * WARDENS.length * 4 + STARTER_DECKS.length * 8;
+
+/** Build the match schedule. One pass = SCHEDULE_PASS_GAMES games; `passes` repeats with fresh seeds. */
 export function buildSchedule(passes = 1, baseSeed = 1000): MatchSpec[] {
   const specs: MatchSpec[] = [];
   let seed = baseSeed;
@@ -367,13 +373,14 @@ export function buildSchedule(passes = 1, baseSeed = 1000): MatchSpec[] {
 }
 
 
-const AI_TIERS: readonly WardenTier[] = ['standard', 'tactician', 'stalwart', 'master'];
+const AI_TIERS: readonly WardenTier[] = WARDEN_TIERS;
 
 /**
  * Bot matrix: every AI tier vs every scripted bot. One pass plays every
- * (AI starter deck × bot starter deck) pairing from both seats: 4 tiers × 3 bots
- * × 16 deck pairs × 2 seats = 384 games.
+ * (AI starter deck × bot starter deck) pairing from both seats: 5 tiers × 4 bots
+ * × 25 deck pairs × 2 seats = 1000 games.
  */
+export const BOT_PASS_GAMES = AI_TIERS.length * BOT_KINDS.length * STARTER_DECKS.length * STARTER_DECKS.length * 2;
 export function buildBotSchedule(passes = 1, baseSeed = 1000): MatchSpec[] {
   const specs: MatchSpec[] = [];
   let seed = baseSeed;
@@ -754,7 +761,7 @@ export function formatSummary(sum: SimSummary, elapsedMs?: number, opts: FormatO
   }
   lines.push('', 'chooseAiAction latency');
   lines.push(`  overall  ${sum.aiLatency.avgMs.toFixed(2)} ms avg over ${sum.aiLatency.calls} calls (max ${sum.aiLatency.maxMs.toFixed(1)} ms)`);
-  for (const tier of ['standard', 'tactician', 'stalwart', 'master']) {
+  for (const tier of WARDEN_TIERS) {
     const t = sum.aiLatency.byTier[tier];
     if (t) lines.push(`  ${tier.padEnd(9)} ${t.avgMs.toFixed(2)} ms avg over ${t.calls} calls (max ${t.maxMs.toFixed(1)} ms)`);
   }
@@ -766,8 +773,8 @@ export function formatSummary(sum: SimSummary, elapsedMs?: number, opts: FormatO
   return lines.join('\n');
 }
 
-export function runSimulation(games = 96, baseSeed = 1000): { summary: SimSummary; results: MatchResult[]; elapsedMs: number } {
-  const passes = Math.max(1, Math.ceil(games / 96));
+export function runSimulation(games = SCHEDULE_PASS_GAMES, baseSeed = 1000): { summary: SimSummary; results: MatchResult[]; elapsedMs: number } {
+  const passes = Math.max(1, Math.ceil(games / SCHEDULE_PASS_GAMES));
   const t0 = now();
   const results = buildSchedule(passes, baseSeed).map((spec) => simulateMatch(spec));
   return { summary: summarize(results), results, elapsedMs: now() - t0 };
@@ -775,10 +782,10 @@ export function runSimulation(games = 96, baseSeed = 1000): { summary: SimSummar
 
 // ---------------------------------------------------------------- CLI
 //
-//   npm run sim -- 960            # games (rounded up to whole 96-game passes)
+//   npm run sim -- 960            # games (rounded up to whole schedule passes)
 //   npm run sim -- 960 --cards    # also print per-card tables
 //   npm run sim -- 960 --seed 5000
-//   npm run sim -- 384 --bots     # AI tiers vs scripted bots (rounded up to 512-game passes)
+//   npm run sim -- 512 --bots     # AI tiers vs scripted bots (rounded up to whole BOT_PASS_GAMES passes)
 
 const isMain = (() => {
   if (typeof process === 'undefined' || !process.argv?.[1]) return false;
@@ -792,12 +799,12 @@ const isMain = (() => {
 if (isMain) {
   const args = process.argv.slice(2);
   const num = args.find((a) => /^\d+$/.test(a));
-  const games = num ? Number(num) : 96;
+  const games = num ? Number(num) : SCHEDULE_PASS_GAMES;
   const seedIdx = args.indexOf('--seed');
   const baseSeed = seedIdx >= 0 ? Number(args[seedIdx + 1]) || 1000 : 1000;
   if (args.includes('--bots')) {
     const t0 = now();
-    const results = buildBotSchedule(Math.max(1, Math.ceil(games / 512)), baseSeed).map((spec) => simulateMatch(spec));
+    const results = buildBotSchedule(Math.max(1, Math.ceil(games / BOT_PASS_GAMES)), baseSeed).map((spec) => simulateMatch(spec));
     const m = summarizeBots(results);
     console.log(formatBotMatrix(m, summarize(results).aiLatency, now() - t0));
     if (m.crashes || m.illegalActions) process.exitCode = 1;

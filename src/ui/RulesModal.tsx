@@ -6,6 +6,7 @@ import {
   MAX_LOOM_CAP,
   OPENING_HAND,
   RADIANCE_TO_WIN,
+  CARD_SET_NAMES,
   RULES_GLOSSARY,
   SHRINE_NAMES,
   SHRINES,
@@ -72,6 +73,8 @@ const PHASES: ReadonlyArray<{ phase: DialPhase; name: string; color: string; tex
 ];
 
 const KEYWORDS: readonly Keyword[] = ['swift', 'volley', 'armor', 'aegis', 'quickblade', 'stalwart'];
+/** Mechanics introduced by the Embers of the Long Eclipse expansion. */
+const EXPANSION_KEYWORDS: readonly Keyword[] = ['tether', 'resonance'];
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -307,6 +310,30 @@ function CombatTab() {
             </div>
           ))}
         </div>
+      </Section>
+      <Section title={`${CARD_SET_NAMES.eclipse} (expansion)`}>
+        <P>
+          The 18 expansion cards carry a small eclipsed-sun mark; filter for them with <B>Set → Embers</B> in the Deck Workshop.
+        </P>
+        <div className="grid gap-2 sm:grid-cols-2" data-testid="field-guide-expansion">
+          {EXPANSION_KEYWORDS.map((k) => (
+            <div key={k} className="flex items-start gap-2 rounded-lg border border-violet-300/30 bg-violet-500/10 px-2.5 py-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-violet-300/40 bg-violet-500/10">
+                <KeywordIconSvg keyword={k} className="h-4 w-4 text-violet-200" />
+              </span>
+              <div>
+                <div className="font-display text-sm font-bold text-[#fbf3e0]">{KEYWORD_LABELS[k]}</div>
+                <p className="text-[12px] leading-snug text-[#c9bca2]">{RULES_GLOSSARY[KEYWORD_LABELS[k]]}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+        <P>
+          <span className="text-[#a89d86]">
+            A Tether unit is a second health bar for its Vanguard, so <B>Unthread</B> and Sanctum damage cut through it. Resonance rewards holding a
+            Shrine for a whole turn: contest it and its Resonance units go quiet.
+          </span>
+        </P>
       </Section>
       <Section title="Triggers & Tie-breaks">
         <div className="flex flex-col gap-1">

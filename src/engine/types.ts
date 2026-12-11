@@ -6,7 +6,11 @@ export type AttunedOrder = Exclude<Order, 'unbound'>;
 export type ShrineId = 'verdant' | 'crown' | 'cinder';
 export type SlotId = 'vanguard' | 'sanctum';
 export type DialPhase = 'dawn' | 'zenith' | 'eclipse';
-export type Keyword = 'swift' | 'volley' | 'armor' | 'aegis' | 'quickblade' | 'stalwart';
+export type Keyword = 'swift' | 'volley' | 'armor' | 'aegis' | 'quickblade' | 'stalwart' | 'tether' | 'resonance';
+/** Card set: the launch catalog or the first expansion, "Embers of the Long Eclipse". */
+export type CardSet = 'core' | 'eclipse';
+export const CARD_SETS: readonly CardSet[] = ['core', 'eclipse'];
+export const CARD_SET_NAMES: Readonly<Record<CardSet, string>> = { core: 'Core', eclipse: 'Embers of the Long Eclipse' };
 export type CardType = 'unit' | 'spell';
 export type Rarity = 'common' | 'rare' | 'mythic';
 export type PlayerIndex = 0 | 1;
@@ -191,6 +195,10 @@ export type GameEvent =
   | { type: 'COMBAT_STRIKE'; attackerId: string; defenderId: string; attackerDamage: number; defenderDamage: number; quickblade: boolean }
   | { type: 'VOLLEY_FIRED'; unitId: string; targetId: string; damage: number }
   | { type: 'UNIT_DAMAGED'; unitId: string; amount: number; prevented: number; vitality: number }
+  /** A Tether unit took damage meant for the friendly Vanguard at its Shrine. */
+  | { type: 'TETHER_GUARDED'; tetherId: string; vanguardId: string; amount: number }
+  /** A Resonance ability triggered at a Shrine its owner controls at end of turn. */
+  | { type: 'RESONANCE_TRIGGERED'; player: PlayerIndex; unitId: string; cardId: string; shrine: ShrineId }
   | { type: 'AEGIS_BROKEN'; unitId: string }
   | { type: 'UNIT_HEALED'; unitId: string; amount: number; vitality: number }
   | { type: 'UNIT_BUFFED'; unitId: string; power: number; vitality: number; armor: number; temporary: boolean }
@@ -255,6 +263,8 @@ export interface CardEffects {
   claim?: CardEffect;
   /** After its owner casts a spell (unit on board). */
   friendlySpell?: CardEffect;
+  /** Resonance: at the end of its owner's turn, if they control this unit's Shrine. */
+  resonance?: CardEffect;
   spell?: CardEffect;
   kindleEcho: CardEffect;
 }
@@ -262,6 +272,8 @@ export interface CardEffects {
 export interface CardDef {
   id: string;
   name: string;
+  /** Which set the card belongs to (absent = 'core'). */
+  set?: CardSet;
   order: Order;
   type: CardType;
   rarity: Rarity;

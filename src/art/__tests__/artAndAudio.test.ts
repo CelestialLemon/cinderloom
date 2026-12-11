@@ -16,7 +16,7 @@ import {
 } from '..';
 import { playEventsAudio, selectEventCues, SOUND_EFFECTS, soundEngine } from '../../audio';
 
-const KEYWORDS: Keyword[] = ['swift', 'volley', 'armor', 'aegis', 'quickblade', 'stalwart'];
+const KEYWORDS: Keyword[] = ['swift', 'volley', 'armor', 'aegis', 'quickblade', 'stalwart', 'tether', 'resonance'];
 
 const defIds = (html: string): string[] => [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
 
@@ -70,7 +70,7 @@ describe('card art motifs', () => {
 describe('portraits, crests, emblems and icons', () => {
   it('renders every Warden portrait plus the player', () => {
     const ids = [...WARDENS.map((w) => w.id), 'player'];
-    expect(ids).toHaveLength(5);
+    expect(ids).toHaveLength(6);
     const seen = new Set<string>();
     for (const warden of ids) {
       const html = renderToStaticMarkup(createElement(WardenPortraitSvg, { warden, className: 'h-12 w-12' }));
@@ -78,7 +78,7 @@ describe('portraits, crests, emblems and icons', () => {
       expect(html).toContain('viewBox="0 0 160 160"');
       seen.add(html.replace(/id="[^"]+"|url\(#[^)]+\)/g, ''));
     }
-    expect(seen.size).toBe(5);
+    expect(seen.size).toBe(6);
   });
 
   it('renders all Shrine crests in both variants', () => {

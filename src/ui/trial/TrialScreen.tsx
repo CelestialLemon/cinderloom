@@ -313,7 +313,7 @@ function Setup({ best, customDecks, onStart, onDraft }: { best: TrialBest | null
           </div>
           <ul className="flex flex-col gap-1.5 text-[12.5px] leading-snug text-[#cfc3aa]">
             <li>
-              <b className="text-[#f3ead8]">Five bouts.</b> Sera and Oren come in a random order. The last bout is Malakor <span className="text-rose-200">Ascendant</span>: he starts with 3 Radiance and an extra opening card.
+              <b className="text-[#f3ead8]">Five bouts.</b> Bouts 2 and 3 are two of Sera, Oren and Morwen, in a random order. The last bout is Malakor <span className="text-rose-200">Ascendant</span>: he starts with 3 Radiance and an extra opening card.
             </li>
             <li>
               <b className="text-[#f3ead8]">Boons.</b> After each win, take one: a <span className="text-amber-200">Relic</span>, a new card, removing a card, or <span className="text-amber-200">Gilding</span> a card (+1 Power, or −1 cost for spells).
@@ -491,6 +491,7 @@ const TIER_BLURB: Readonly<Record<WardenTier, string>> = {
   standard: 'Plays honestly and forgives a loose turn or two. A good place to learn your deck.',
   tactician: 'Thinks a turn ahead: freezes and repositions to steal Shrines you leave thin.',
   stalwart: 'Digs in. Heavy Vanguards hold Shrines and trade slowly — plan to out-grind or go wide.',
+  zealot: 'Hungry for Shrines: every one she holds at nightfall burns, draws or freezes. Break her Tethers and take ground back fast.',
   master: 'Searches deep, spots lethal and rarely wastes a Kindle. Expect your mistakes to be punished.',
 };
 

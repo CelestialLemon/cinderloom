@@ -81,20 +81,21 @@ function clearBoard(s: GameState): GameState {
 // ---------------------------------------------------------------- ladder & run progression
 
 describe('Trial ladder', () => {
-  it('is Vaelen → Sera/Oren → Malakor → Ascendant Malakor', () => {
+  it('is Vaelen → two of Sera/Oren/Morwen → Malakor → Ascendant Malakor', () => {
     for (let seed = 0; seed < 20; seed++) {
       const ladder = buildLadder(seed);
       expect(ladder).toHaveLength(TRIAL_BOUTS);
       expect(ladder[0]!.wardenId).toBe('vaelen');
-      expect([ladder[1]!.wardenId, ladder[2]!.wardenId].sort()).toEqual(['oren', 'sera']);
+      expect(ladder[1]!.wardenId).not.toBe(ladder[2]!.wardenId);
+      for (const b of [ladder[1]!, ladder[2]!]) expect(['sera', 'oren', 'morwen']).toContain(b.wardenId);
       expect(ladder[3]).toEqual({ wardenId: 'malakor', ascendant: false });
       expect(ladder[4]).toEqual({ wardenId: 'malakor', ascendant: true });
     }
   });
 
-  it('uses both middle orders across seeds and is deterministic per seed', () => {
-    const seconds = new Set(Array.from({ length: 30 }, (_, i) => buildLadder(i)[1]!.wardenId));
-    expect(seconds).toEqual(new Set(['sera', 'oren']));
+  it('uses every middle pairing and order across seeds and is deterministic per seed', () => {
+    const pairs = new Set(Array.from({ length: 120 }, (_, i) => buildLadder(i)).map((l) => `${l[1]!.wardenId}>${l[2]!.wardenId}`));
+    expect(pairs).toEqual(new Set(['sera>oren', 'oren>sera', 'sera>morwen', 'morwen>sera', 'oren>morwen', 'morwen>oren']));
     expect(buildLadder(1234)).toEqual(buildLadder(1234));
   });
 });

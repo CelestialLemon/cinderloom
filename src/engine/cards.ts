@@ -34,9 +34,12 @@ import type {
   CardDef,
   CardEffect,
   CardEffects,
+  CardSet,
   DialPhase,
+  EffectContext,
   Keyword,
   Order,
+  PlayerIndex,
   Rarity,
   ShrineId,
   TargetSpec,
@@ -57,6 +60,8 @@ export const RULES_GLOSSARY: Readonly<Record<string, string>> = {
   'On Turn Start': "Triggers at the start of its owner's turn.",
   'On Death': 'Triggers when the unit dies.',
   'Kindle Echo': 'Triggers when the card is Kindled from hand.',
+  Tether: 'While this unit is in a Sanctum, damage that would be dealt to the friendly Vanguard at its Shrine is dealt to this unit instead (its own Armor and Aegis apply).',
+  Resonance: 'Triggers at the end of your turn if you control this unit\'s Shrine (after that Shrine scores and its Blessing resolves).',
   'Tie-breaks': 'Ties for "highest Power" or "lowest Vitality" go to the leftmost unit (Verdant → Crown → Cinder, Vanguard before Sanctum).',
 };
 
@@ -163,6 +168,13 @@ const echo = {
     kindleText: 'Turn the Sundial forward one phase.',
     kindleEcho: (ctx) => turnDial(ctx),
   }),
+  duskTithe: (): Echo => ({
+    kindleText: 'If the Sundial is at Eclipse, gain 1 Radiance. Otherwise, gain +1 Loom next turn.',
+    kindleEcho: (ctx, { player }) => {
+      if (ctx.state.dial === 'eclipse') gainRadiance(ctx, player, 1, 'ability');
+      else gainSurge(ctx, player, 1);
+    },
+  }),
 };
 
 // ---------------------------------------------------------------- helpers
@@ -170,6 +182,7 @@ const echo = {
 interface CardSpec {
   id: string;
   name: string;
+  set?: CardSet;
   order: Order;
   type: 'unit' | 'spell';
   rarity: Rarity;
@@ -950,9 +963,265 @@ const unbound: CardDef[] = [
   }),
 ];
 
+// ---------------------------------------------------------------- EXPANSION: Embers of the Long Eclipse
+//
+// 18 cards introducing two mechanics:
+// - Tether (keyword): a Sanctum unit that takes the damage meant for its Vanguard.
+// - Resonance (trigger): fires at the end of your turn if you control the unit's Shrine.
+
+const xp = (spec: Omit<CardSpec, 'set'>): CardDef => card({ ...spec, set: 'eclipse' });
+
+/** Your Power at a Shrine is strictly higher than your rival's (what "control" checks at end of turn). */
+function leadsShrine(ctx: EffectContext, player: PlayerIndex, shrine: ShrineId): boolean {
+  const pw = (p: PlayerIndex) => unitsAtShrine(ctx.state, p, shrine).reduce((n, u) => n + Math.max(0, u.power + u.tempPower), 0);
+  return pw(player) > pw(opponentOf(player));
+}
+
+const eclipseExpansion: CardDef[] = [
+  // Pyrebound: Resonance as snowballing pressure; Tether as sacrificial fuel.
+  xp({
+    id: 'pyre-kindleclaw-raider', name: 'Kindleclaw Raider', order: 'pyrebound', type: 'unit', rarity: 'common',
+    cost: 2, attunementReq: 0, power: 2, vitality: 2, keywords: ['resonance'],
+    abilityText: 'Resonance: Deal 1 damage to each enemy unit at this Shrine.',
+    echo: echo.damageTopEnemySanctum(1),
+    flavorText: 'Hold the ground it stands on, and the ground starts to burn.',
+    art: ['raider', ...PYRE],
+    effects: {
+      resonance: (ctx, a) => {
+        if (!a.shrine) return;
+        for (const u of unitsAtShrine(ctx.state, opponentOf(a.player), a.shrine)) dealDamage(ctx, u.instanceId, 1);
+      },
+    },
+  }),
+  xp({
+    id: 'pyre-slagchain-thrall', name: 'Slagchain Thrall', order: 'pyrebound', type: 'unit', rarity: 'common',
+    cost: 2, attunementReq: 0, power: 1, vitality: 3, keywords: ['tether'],
+    abilityText: 'Tether. On Death: The friendly Vanguard at this Shrine gains +1 Power.',
+    echo: echo.vanguardsTempPower(1),
+    flavorText: 'Chained to the champion it serves, it burns so the champion need not.',
+    art: ['thrall', ...PYRE],
+    effects: {
+      death: (ctx, a) => {
+        if (!a.shrine) return;
+        const front = ctx.state.players[a.player].board[a.shrine].vanguard;
+        if (front) buffUnit(ctx, front.instanceId, 1, 0);
+      },
+    },
+  }),
+  xp({
+    id: 'pyre-ashfall-reckoning', name: 'Ashfall Reckoning', order: 'pyrebound', type: 'spell', rarity: 'rare',
+    cost: 2, attunementReq: 1,
+    target: { kind: 'unit', side: 'enemy' },
+    abilityText: 'Deal 1 damage to an enemy unit, plus 1 for every 3 cards in your Kindle pile.',
+    echo: echo.surge(1),
+    flavorText: 'Every ember you ever spent comes down at once.',
+    art: ['ashfall', ...PYRE],
+    effects: {
+      spell: (ctx, a) => {
+        const id = targetUnitId(a);
+        if (id) dealDamage(ctx, id, 1 + Math.floor(ctx.state.players[a.player].kindlePile.length / 3));
+      },
+    },
+  }),
+  xp({
+    id: 'pyre-sunderflame-champion', name: 'Sunderflame Champion', order: 'pyrebound', type: 'unit', rarity: 'rare',
+    cost: 4, attunementReq: 2, power: 4, vitality: 3, keywords: ['quickblade', 'resonance'],
+    abilityText: 'Quickblade. Resonance: This unit gains +1 Power.',
+    echo: echo.topVanguardTempPower(2),
+    flavorText: 'Each night it holds the line, its blade burns a little brighter.',
+    art: ['champion', ...PYRE],
+    effects: { resonance: (ctx, a) => a.selfId && buffUnit(ctx, a.selfId, 1, 0) },
+  }),
+
+  // Tideglass: Resonance as card flow and lockdown; Tether that cashes in when it breaks.
+  xp({
+    id: 'tide-rimewell-tender', name: 'Rimewell Tender', order: 'tideglass', type: 'unit', rarity: 'common',
+    cost: 2, attunementReq: 0, power: 1, vitality: 3, keywords: ['tether'],
+    abilityText: 'Tether. On Death: Draw a card.',
+    echo: echo.freezeTopEnemyVanguard(),
+    flavorText: 'She keeps the well-rope taut. If it snaps, the water remembers her.',
+    art: ['tender', ...TIDE],
+    effects: { death: (ctx, a) => drawCards(ctx, a.player, 1) },
+  }),
+  xp({
+    id: 'tide-tidelock-oracle', name: 'Tidelock Oracle', order: 'tideglass', type: 'unit', rarity: 'rare',
+    cost: 3, attunementReq: 1, power: 2, vitality: 3, keywords: ['volley', 'resonance'],
+    abilityText: 'Volley. Resonance: Draw a card.',
+    echo: echo.surge(1),
+    flavorText: 'The tide answers only those who keep the shrine-lamp lit.',
+    art: ['oracle', ...TIDE],
+    effects: { resonance: (ctx, a) => drawCards(ctx, a.player, 1) },
+  }),
+  xp({
+    id: 'tide-nyxara-unsetting-moon', name: 'Nyxara, the Unsetting Moon', order: 'tideglass', type: 'unit', rarity: 'mythic',
+    cost: 6, attunementReq: 3, phaseTag: 'eclipse', power: 3, vitality: 6, keywords: ['resonance'],
+    abilityText: 'Deploy: Turn the Sundial forward until it reaches Eclipse. Resonance: Freeze each enemy unit at this Shrine.',
+    echo: echo.turnDial(),
+    flavorText: 'She swallowed the sun and would not give it back. The night has lasted ever since.',
+    art: ['moon', ...TIDE],
+    effects: {
+      deploy: (ctx) => {
+        for (let i = 0; i < 2 && ctx.state.dial !== 'eclipse'; i++) turnDial(ctx);
+      },
+      resonance: (ctx, a) => {
+        if (!a.shrine) return;
+        for (const u of unitsAtShrine(ctx.state, opponentOf(a.player), a.shrine)) freezeUnit(ctx, u.instanceId, a.player);
+      },
+    },
+  }),
+
+  // Thornward: Tether walls behind the line; Resonance that grows what it holds.
+  xp({
+    id: 'thorn-barkbound-keeper', name: 'Barkbound Keeper', order: 'thornward', type: 'unit', rarity: 'common',
+    cost: 2, attunementReq: 1, power: 1, vitality: 5, keywords: ['armor', 'tether'], armor: 1,
+    abilityText: 'Armor 1. Tether.',
+    echo: echo.growLowest(1),
+    flavorText: 'Its roots are wound around the warrior in front. What strikes one strikes bark.',
+    art: ['keeper', ...THORN],
+  }),
+  xp({
+    id: 'thorn-cairnmoss-shepherd', name: 'Cairnmoss Shepherd', order: 'thornward', type: 'unit', rarity: 'common',
+    cost: 2, attunementReq: 0, power: 2, vitality: 3, keywords: ['resonance'],
+    abilityText: 'Resonance: Each friendly unit at this Shrine gains +1 Vitality.',
+    echo: echo.healLowest(2),
+    flavorText: 'Moss grows thickest where no enemy has stepped in a long while.',
+    art: ['shepherd', ...THORN],
+    effects: {
+      resonance: (ctx, a) => {
+        if (!a.shrine) return;
+        for (const u of unitsAtShrine(ctx.state, a.player, a.shrine)) buffUnit(ctx, u.instanceId, 0, 1);
+      },
+    },
+  }),
+  xp({
+    id: 'thorn-rootbinding', name: 'Rootbinding', order: 'thornward', type: 'spell', rarity: 'rare',
+    cost: 1, attunementReq: 1,
+    target: { kind: 'unit', side: 'friendly', slot: 'sanctum' },
+    abilityText: 'A friendly Sanctum unit gains Tether and +3 Vitality.',
+    echo: echo.vanguardsTempArmor(1),
+    flavorText: 'Two lives, one root. The thicket does not ask which of them it is saving.',
+    art: ['rootbind', ...THORN],
+    effects: {
+      spell: (ctx, a) => {
+        const id = targetUnitId(a);
+        if (!id) return;
+        grantKeyword(ctx, id, 'tether');
+        buffUnit(ctx, id, 0, 3);
+      },
+    },
+  }),
+  xp({
+    id: 'thorn-wyrdoak-bastion', name: 'Wyrdoak Bastion', order: 'thornward', type: 'unit', rarity: 'rare',
+    cost: 5, attunementReq: 2, power: 2, vitality: 7, keywords: ['armor', 'tether', 'resonance'], armor: 1,
+    abilityText: 'Armor 1. Tether. Resonance: Heal 3 Vitality on this unit.',
+    echo: echo.healLowest(3),
+    flavorText: 'An oak older than the eclipse, bound to every blade that shelters under it.',
+    art: ['bastion', ...THORN],
+    effects: { resonance: (ctx, a) => a.selfId && healUnit(ctx, a.selfId, 3) },
+  }),
+
+  // Gildspire: Aegis on a leash, and Radiance for holding the line.
+  xp({
+    id: 'gild-bellward-squire', name: 'Bellward Squire', order: 'gildspire', type: 'unit', rarity: 'common',
+    cost: 1, attunementReq: 0, power: 1, vitality: 2, keywords: ['aegis', 'tether'],
+    abilityText: 'Aegis. Tether.',
+    echo: echo.surge(1),
+    flavorText: 'Sworn to catch the first blow aimed at a knight. Only the first.',
+    art: ['squire', ...GILD],
+  }),
+  xp({
+    id: 'gild-crownlight-vigil', name: 'Crownlight Vigil', order: 'gildspire', type: 'unit', rarity: 'common',
+    cost: 3, attunementReq: 1, power: 2, vitality: 4, keywords: ['resonance'],
+    abilityText: 'Resonance: If this unit is in a Sanctum, gain +1 Loom next turn. If it is a Vanguard, it gains Aegis.',
+    echo: echo.vanguardsTempPower(1),
+    flavorText: 'A lamp in the window for the faithful; a shield in the door against the rest.',
+    art: ['vigil', ...GILD],
+    effects: {
+      resonance: (ctx, a) => {
+        if (a.slot === 'sanctum') gainSurge(ctx, a.player, 1);
+        else if (a.selfId) grantKeyword(ctx, a.selfId, 'aegis');
+      },
+    },
+  }),
+  xp({
+    id: 'gild-sunless-tithe', name: 'Sunless Tithe', order: 'gildspire', type: 'spell', rarity: 'rare',
+    cost: 1, attunementReq: 1, phaseTag: 'eclipse',
+    target: { kind: 'shrine' },
+    abilityText: 'Choose a Shrine. If you have more Power there than your rival, gain 1 Radiance (2 if the Sundial is at Eclipse) and +1 Loom next turn.',
+    echo: echo.duskTithe(),
+    flavorText: 'When the sun is gone, the Spire collects its due in candlelight.',
+    art: ['sunless', ...GILD],
+    effects: {
+      spell: (ctx, a) => {
+        if (a.target?.kind !== 'shrine' || !leadsShrine(ctx, a.player, a.target.shrine)) return;
+        gainRadiance(ctx, a.player, ctx.state.dial === 'eclipse' ? 2 : 1, 'ability');
+        gainSurge(ctx, a.player, 1);
+      },
+    },
+  }),
+  xp({
+    id: 'gild-aurelith-last-bell', name: 'Aurelith, the Last Bell', order: 'gildspire', type: 'unit', rarity: 'mythic',
+    cost: 5, attunementReq: 2, power: 3, vitality: 4, keywords: ['aegis', 'resonance'],
+    abilityText: 'Aegis. Resonance: Gain 1 Radiance, and the friendly Vanguard at this Shrine gains Aegis.',
+    echo: echo.surge(1),
+    flavorText: 'Malakor broke nine bells. He never found the tenth.',
+    art: ['last-bell', ...GILD],
+    effects: {
+      resonance: (ctx, a) => {
+        gainRadiance(ctx, a.player, 1, 'ability');
+        if (!a.shrine) return;
+        const front = ctx.state.players[a.player].board[a.shrine].vanguard;
+        if (front) grantKeyword(ctx, front.instanceId, 'aegis');
+      },
+    },
+  }),
+
+  // Unbound: glue for both mechanics, and an answer to them.
+  xp({
+    id: 'unb-gloam-tetherling', name: 'Gloam Tetherling', order: 'unbound', type: 'unit', rarity: 'common',
+    cost: 1, attunementReq: 0, power: 1, vitality: 2, keywords: ['tether'],
+    abilityText: 'Tether.',
+    echo: echo.healVanguards(1),
+    flavorText: 'A scrap of eclipse-shadow on a silver thread. It follows whoever is bravest.',
+    art: ['tetherling', ...UNB],
+  }),
+  xp({
+    id: 'unb-shrinebell-orrery', name: 'Shrinebell Orrery', order: 'unbound', type: 'unit', rarity: 'rare',
+    cost: 3, attunementReq: 1, power: 2, vitality: 4, keywords: ['resonance'],
+    abilityText: 'Resonance: Turn the Sundial forward one phase.',
+    echo: echo.duskTithe(),
+    flavorText: 'Each ring is a Shrine. When all three align, the sky obeys.',
+    art: ['orrery', ...UNB],
+    effects: { resonance: (ctx) => turnDial(ctx) },
+  }),
+  xp({
+    id: 'unb-unthread', name: 'Unthread', order: 'unbound', type: 'spell', rarity: 'common',
+    cost: 1, attunementReq: 0,
+    target: { kind: 'unit', side: 'enemy', slot: 'sanctum' },
+    abilityText: 'Deal 2 damage to an enemy Sanctum unit. If it has Tether, draw a card.',
+    echo: echo.damageTopEnemySanctum(1),
+    flavorText: 'Every bond has one thread that holds the rest.',
+    art: ['unthread', ...UNB],
+    effects: {
+      spell: (ctx, a) => {
+        const id = targetUnitId(a);
+        const u = id ? findUnit(ctx.state, id) : null;
+        if (!u) return;
+        const tethered = u.keywords.includes('tether');
+        dealDamage(ctx, u.instanceId, 2);
+        if (tethered) drawCards(ctx, a.player, 1);
+      },
+    },
+  }),
+];
+
 // ---------------------------------------------------------------- registry
 
-export const CARDS: readonly CardDef[] = [...pyrebound, ...tideglass, ...thornward, ...gildspire, ...unbound];
+/** Launch catalog (60) followed by the expansion (18). Appending keeps deck-code indices stable. */
+export const CARDS: readonly CardDef[] = [...pyrebound, ...tideglass, ...thornward, ...gildspire, ...unbound, ...eclipseExpansion];
+
+/** The set a card belongs to (cards without an explicit set are Core). */
+export const cardSet = (def: CardDef): CardSet => def.set ?? 'core';
 
 const CARD_MAP: ReadonlyMap<string, CardDef> = new Map(CARDS.map((c) => [c.id, c]));
 

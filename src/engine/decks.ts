@@ -1,7 +1,7 @@
 // Deck validation, shareable deck codes, starter decks and AI Wardens.
 
 import { CARDS, cardIndex, getCard, hasCard } from './cards';
-import { DECK_SIZE, type Order } from './types';
+import { DECK_SIZE, type CardSet, type Order } from './types';
 
 export interface DeckValidation {
   valid: boolean;
@@ -129,10 +129,10 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
     description: 'Thornward walls behind Gildspire Aegis: hold the Shrines, grow in the Sanctum, and Claim relentlessly.',
     orders: ['gildspire', 'thornward'],
     cards: expand([
-      ['thorn-mossback-sentry', 2], ['thorn-briarhide-grunt', 2], ['thorn-rootweave-mender', 2], ['thorn-barkskin-ritual', 2],
+      ['thorn-mossback-sentry', 2], ['thorn-briarhide-grunt', 2], ['thorn-rootweave-mender', 1], ['thorn-barkskin-ritual', 2],
       ['thorn-thornsworn-bulwark', 2], ['thorn-gloamroot-druid', 2], ['thorn-cairnstone-golem', 1], ['thorn-maelith-heart-of-thicket', 1],
-      ['gild-brasswing-acolyte', 1], ['gild-sunwrought-herald', 1], ['gild-gilded-lancer', 1], ['gild-halo-warden', 2], ['gild-gleam-of-favor', 2],
-      ['gild-claimwright-paladin', 2], ['gild-solenne-gilt-sovereign', 1],
+      ['gild-gilded-lancer', 1], ['gild-sunwrought-herald', 1], ['gild-bellward-squire', 1], ['gild-crownlight-vigil', 1], ['gild-halo-warden', 2], ['gild-gleam-of-favor', 1], ['gild-sunless-tithe', 1],
+      ['gild-claimwright-paladin', 2], ['gild-aurelith-last-bell', 1],
     ]),
   },
   {
@@ -141,15 +141,32 @@ export const STARTER_DECKS: readonly StarterDeck[] = [
     description: 'Pyrebound fire behind Thornward bark: armored fronts that burn back harder than they are hit.',
     orders: ['pyrebound', 'thornward'],
     cards: expand([
-      ['pyre-kilnspark-imp', 2], ['pyre-bellows-runner', 2], ['pyre-ashbrand-hurler', 2], ['pyre-flarecallers-bolt', 2],
+      ['thorn-cairnmoss-shepherd', 2], ['pyre-bellows-runner', 2], ['pyre-ashbrand-hurler', 2], ['pyre-flarecallers-bolt', 2],
       ['pyre-cinderwake-zealot', 2], ['pyre-forgeheart-berserker', 2], ['pyre-ignatra-crucible-queen', 1],
       ['thorn-mossback-sentry', 2], ['thorn-briarhide-grunt', 2], ['thorn-barkskin-ritual', 2], ['thorn-thornsworn-bulwark', 2],
       ['thorn-cairnstone-golem', 2], ['thorn-thrumgarde-briar-colossus', 1],
     ]),
   },
+  {
+    // Expansion showcase: Tideglass + Thornward had no starter. Tether walls keep the
+    // Vanguards alive long enough for Resonance (draw, growth, the Dial) to pay off.
+    id: 'tethered-dusk',
+    name: 'Tethered Dusk',
+    description: 'Embers of the Long Eclipse: Tether guardians shield the front line while Resonance draws, grows and turns the Dial at every Shrine you hold.',
+    orders: ['thornward', 'tideglass'],
+    cards: expand([
+      ['thorn-mossback-sentry', 2], ['thorn-cairnmoss-shepherd', 2], ['thorn-barkbound-keeper', 2], ['thorn-rootbinding', 1],
+      ['thorn-briarhide-grunt', 2], ['thorn-wyrdoak-bastion', 1], ['thorn-cairnstone-golem', 1],
+      ['tide-rimewell-tender', 2], ['tide-glassmere-skimmer', 2], ['tide-frostglass-lance', 2], ['tide-tidelock-oracle', 2],
+      ['tide-tidewright-archer', 1], ['tide-nyxara-unsetting-moon', 1],
+      ['unb-gloam-tetherling', 2], ['unb-shrinebell-orrery', 1],
+    ]),
+  },
 ];
 
-export type WardenTier = 'standard' | 'tactician' | 'stalwart' | 'master';
+export type WardenTier = 'standard' | 'tactician' | 'stalwart' | 'zealot' | 'master';
+/** Every AI tier, gentlest first. */
+export const WARDEN_TIERS: readonly WardenTier[] = ['standard', 'tactician', 'stalwart', 'zealot', 'master'];
 
 export interface Warden {
   id: string;
@@ -158,6 +175,8 @@ export interface Warden {
   tier: WardenTier;
   /** 1 (gentle) – 4 (hardest). */
   difficulty: 1 | 2 | 3 | 4;
+  /** Card set the Warden debuted in (absent = Core). */
+  set?: CardSet;
   orders: Order[];
   lore: string;
   quotes: { greeting: string; victory: string; defeat: string; taunt: string };
@@ -227,6 +246,28 @@ export const WARDENS: readonly Warden[] = [
       ['thorn-thornsworn-bulwark', 2], ['thorn-sapsurge', 2], ['thorn-gloamroot-druid', 2], ['thorn-cairnstone-golem', 1],
       ['thorn-verdant-oath', 2], ['unb-mending-lantern', 1], ['thorn-thrumgarde-briar-colossus', 1],
       ['thorn-maelith-heart-of-thicket', 1], ['unb-cogwork-sentinel', 2], ['unb-wandering-lampwright', 1], ['unb-hourglass-drifter', 1],
+    ]),
+  },
+  {
+    id: 'morwen',
+    name: 'Morwen Ashglass',
+    title: 'Heir of the Long Eclipse',
+    tier: 'zealot',
+    difficulty: 3,
+    set: 'eclipse',
+    orders: ['pyrebound', 'tideglass'],
+    lore: 'When the sun went dark over the Cinder Vault, Morwen tethered her embers to the Shrines with threads of frozen glass. She holds ground the way a fire holds a hearth: hungrily, and every turn she keeps it, it burns hotter.',
+    quotes: {
+      greeting: 'The eclipse is long, challenger. Long enough to watch you burn out.',
+      victory: 'Every Shrine I held rang for me. Did you hear them?',
+      defeat: 'The thread snapped… so the sun returns. For now.',
+      taunt: 'Leave that Shrine to me one more night. Just one.',
+    },
+    deck: expand([
+      ['pyre-forgeheart-berserker', 2], ['pyre-kindleclaw-raider', 2], ['pyre-slagchain-thrall', 2], ['pyre-bellows-runner', 2],
+      ['pyre-flarecallers-bolt', 2], ['pyre-ashfall-reckoning', 2], ['pyre-sunderflame-champion', 2], ['pyre-ignatra-crucible-queen', 1],
+      ['tide-rimewell-tender', 2], ['tide-frostglass-lance', 2], ['tide-tidelock-oracle', 2], ['tide-tidewright-archer', 1],
+      ['tide-nyxara-unsetting-moon', 1], ['unb-unthread', 1],
     ]),
   },
   {

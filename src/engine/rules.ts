@@ -29,6 +29,7 @@ import {
   listUnits,
   opponentOf,
   relocateUnit,
+  tetherGuard,
   turnDial,
   unitsAtShrine,
 } from './effects';
@@ -610,30 +611,35 @@ function resolveStrike(ctx: EffectContext, unitId: string, targetUnitId: string)
   }
 
   // Simultaneous combat: both blows land before any death / On Death trigger resolves.
-  applyCombatDamage(ctx, defender, attackerDamage);
-  applyCombatDamage(ctx, attacker, defenderDamage);
-  for (const u of [defender, attacker]) {
+  // Tether may redirect either blow to a Sanctum unit; every unit hit is checked for death.
+  const hitDefender = applyCombatDamage(ctx, defender, attackerDamage);
+  const hitAttacker = applyCombatDamage(ctx, attacker, defenderDamage);
+  for (const u of [hitDefender, hitAttacker]) {
     if (isOver(s)) return;
     if (u.vitality <= 0) killUnit(ctx, u);
   }
 }
 
 /** Armor → Aegis → Vitality, without resolving death (see resolveStrike). */
-function applyCombatDamage(ctx: EffectContext, u: UnitState, amount: number): void {
-  if (amount <= 0) return;
+function applyCombatDamage(ctx: EffectContext, target: UnitState, amount: number): UnitState {
+  if (amount <= 0) return target;
+  const guard = tetherGuard(ctx.state, target);
+  if (guard) ctx.events.push({ type: 'TETHER_GUARDED', tetherId: guard.instanceId, vanguardId: target.instanceId, amount });
+  const u = guard ?? target;
   const afterArmor = Math.max(0, amount - getEffectiveArmor(u));
   if (afterArmor <= 0) {
     ctx.events.push({ type: 'UNIT_DAMAGED', unitId: u.instanceId, amount: 0, prevented: amount, vitality: u.vitality });
-    return;
+    return u;
   }
   if (hasKeyword(u, 'aegis')) {
     u.keywords = u.keywords.filter((k) => k !== 'aegis');
     ctx.events.push({ type: 'AEGIS_BROKEN', unitId: u.instanceId });
     ctx.events.push({ type: 'UNIT_DAMAGED', unitId: u.instanceId, amount: 0, prevented: amount, vitality: u.vitality });
-    return;
+    return u;
   }
   u.vitality -= afterArmor;
   ctx.events.push({ type: 'UNIT_DAMAGED', unitId: u.instanceId, amount: afterArmor, prevented: amount - afterArmor, vitality: u.vitality });
+  return u;
 }
 
 function resolveClaim(ctx: EffectContext, unitId: string): void {
@@ -737,6 +743,7 @@ function resolveEndTurn(ctx: EffectContext): void {
     if (isOver(s)) return;
     ctx.events.push({ type: 'SHRINE_BLESSING', player: me, shrine });
     applyShrineBlessing(ctx, me, shrine);
+    triggerResonance(ctx, me, shrine);
   }
   if (controlled.length === SHRINES.length && !isOver(s)) {
     ctx.events.push({ type: 'TRIAD_CONVERGENCE', player: me });
@@ -753,6 +760,21 @@ function resolveEndTurn(ctx: EffectContext): void {
   // 5. Next player's turn.
   ctx.events.push({ type: 'TURN_ENDED', player: me });
   startTurn(ctx, foe);
+}
+
+/** Resonance: each of the player's units at a Shrine they control triggers (Vanguard first). */
+function triggerResonance(ctx: EffectContext, player: PlayerIndex, shrine: ShrineId): void {
+  const s = ctx.state;
+  const ids = unitsAtShrine(s, player, shrine).map((u) => u.instanceId);
+  for (const id of ids) {
+    if (isOver(s)) return;
+    const u = findUnit(s, id);
+    if (!u || u.shrine !== shrine) continue;
+    const fx = getCard(u.cardId).effects.resonance;
+    if (!fx) continue;
+    ctx.events.push({ type: 'RESONANCE_TRIGGERED', player, unitId: id, cardId: u.cardId, shrine });
+    fx(ctx, { player, selfId: id, shrine, slot: u.slot });
+  }
 }
 
 function applyShrineBlessing(ctx: EffectContext, player: PlayerIndex, shrine: ShrineId): void {

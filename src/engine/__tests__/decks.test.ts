@@ -74,19 +74,29 @@ describe('validateDeck', () => {
 });
 
 describe('starter decks & wardens metadata', () => {
-  it('ships the 4 named starter decks', () => {
-    expect(STARTER_DECKS.map((d) => d.name)).toEqual(['Furnace Blitz', 'Mirror Eclipse', 'Root & Spire', 'Cinderbriar']);
+  it('ships the 5 named starter decks', () => {
+    expect(STARTER_DECKS.map((d) => d.name)).toEqual(['Furnace Blitz', 'Mirror Eclipse', 'Root & Spire', 'Cinderbriar', 'Tethered Dusk']);
   });
 
-  it('ships 4 distinct wardens with lore, quotes and rising difficulty', () => {
+  it('gives Root & Spire, Cinderbriar and the Tethered Dusk showcase expansion cards', () => {
+    const xpCount = (id: string) => STARTER_DECKS.find((d) => d.id === id)!.cards.filter((c) => getCard(c).set === 'eclipse').length;
+    expect(xpCount('root-and-spire')).toBe(4);
+    expect(xpCount('mirror-eclipse')).toBe(0);
+    expect(xpCount('tethered-dusk')).toBeGreaterThanOrEqual(12);
+    expect(xpCount('furnace-blitz')).toBe(0);
+    expect(xpCount('cinderbriar')).toBe(2);
+  });
+
+  it('ships 5 distinct wardens with lore, quotes and rising difficulty', () => {
     expect(WARDENS.map((w) => `${w.name}, ${w.title}`)).toEqual([
       'Vaelen, Hearth-Apprentice',
       'Sera of the Glass Tide, Tactician of the Mirror Lake',
       'Bramble-Lord Oren, Keeper of the Verdant Cairn',
+      'Morwen Ashglass, Heir of the Long Eclipse',
       'Archon Malakor, the Bell-Breaker',
     ]);
-    expect(WARDENS.map((w) => w.tier)).toEqual(['standard', 'tactician', 'stalwart', 'master']);
-    expect(WARDENS.map((w) => w.difficulty)).toEqual([1, 2, 3, 4]);
+    expect(WARDENS.map((w) => w.tier)).toEqual(['standard', 'tactician', 'stalwart', 'zealot', 'master']);
+    expect(WARDENS.map((w) => w.difficulty)).toEqual([1, 2, 3, 3, 4]);
     for (const w of WARDENS) {
       expect(w.lore.length).toBeGreaterThan(20);
       for (const q of Object.values(w.quotes)) expect(q.length).toBeGreaterThan(5);
@@ -94,6 +104,11 @@ describe('starter decks & wardens metadata', () => {
     // Oren is Thornward-mono (Unbound allowed).
     const oren = WARDENS.find((w) => w.id === 'oren')!;
     expect(new Set(oren.deck.map((id) => getCard(id).order).filter((o) => o !== 'unbound'))).toEqual(new Set(['thornward']));
+    // Morwen is the expansion Warden: Pyrebound + Tideglass, built around Resonance and Tether.
+    const morwen = WARDENS.find((w) => w.id === 'morwen')!;
+    expect(morwen.set).toBe('eclipse');
+    expect(new Set(morwen.deck.map((id) => getCard(id).order).filter((o) => o !== 'unbound'))).toEqual(new Set(['pyrebound', 'tideglass']));
+    expect(morwen.deck.filter((id) => getCard(id).set === 'eclipse').length).toBeGreaterThanOrEqual(12);
   });
 });
 

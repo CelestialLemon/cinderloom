@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STARTER_DECKS, applyAction, evaluateState, getLegalActions, type GameAction, type GameState } from '../index';
-import { BOT_KINDS, buildBotSchedule, chooseBotAction, simulateMatch, summarizeBots, type BotKind } from '../sim';
+import { BOT_KINDS, BOT_PASS_GAMES, buildBotSchedule, chooseBotAction, simulateMatch, summarizeBots, type BotKind } from '../sim';
 import { give, place, sandbox } from './helpers';
 
 const isListedLegal = (s: GameState, a: GameAction) => getLegalActions(s).some((l) => JSON.stringify(l) === JSON.stringify(a));
@@ -81,9 +81,10 @@ describe('scripted bots', () => {
 
   it('bot schedule covers every tier × bot pairing from both seats', () => {
     const specs = buildBotSchedule(1, 1);
-    expect(specs.length).toBe(4 * BOT_KINDS.length * 16 * 2);
+    expect(specs.length).toBe(5 * BOT_KINDS.length * 25 * 2);
+    expect(specs.length).toBe(BOT_PASS_GAMES);
     const keys = new Set(specs.map((s) => `${s.tags.tier}:${s.tags.bot}:${s.tags.aiSeat}`));
-    expect(keys.size).toBe(4 * BOT_KINDS.length * 2);
+    expect(keys.size).toBe(5 * BOT_KINDS.length * 2);
     for (const s of specs) expect(s.sides[Number(s.tags.aiSeat)]!.bot).toBeUndefined();
   });
 
@@ -92,14 +93,14 @@ describe('scripted bots', () => {
     const m = summarizeBots(specs.map((s) => simulateMatch(s)));
     expect(m.crashes).toBe(0);
     expect(m.illegalActions).toBe(0);
-    for (const tier of ['standard', 'tactician', 'stalwart', 'master']) {
+    for (const tier of ['standard', 'tactician', 'stalwart', 'zealot', 'master']) {
       for (const bot of ['rush', 'blitz']) {
         const c = m.cells[tier]![bot]!;
-        expect(c.games).toBe(8);
+        expect(c.games).toBe(10);
         expect(c.wins / c.games, `${tier} vs ${bot}`).toBeGreaterThanOrEqual(0.75);
       }
     }
-  });
+  }, 30_000);
 });
 
 describe('AI threat evaluation', () => {

@@ -3,8 +3,8 @@
 import type { ReactElement } from 'react';
 import { arcPath, polygonPath, raysPath, seededRandom, starPath, url, useScopedIds } from './svgUtils';
 
-export type WardenPortraitId = 'vaelen' | 'sera' | 'oren' | 'malakor' | 'player';
-export const WARDEN_PORTRAIT_IDS: readonly WardenPortraitId[] = ['vaelen', 'sera', 'oren', 'malakor', 'player'];
+export type WardenPortraitId = 'vaelen' | 'sera' | 'oren' | 'malakor' | 'morwen' | 'player';
+export const WARDEN_PORTRAIT_IDS: readonly WardenPortraitId[] = ['vaelen', 'sera', 'oren', 'malakor', 'morwen', 'player'];
 
 export interface WardenPortraitSvgProps {
   /** Warden id from `WARDENS`, or `'player'` for the challenger. Unknown ids render the challenger. */
@@ -25,6 +25,7 @@ const THEMES: Readonly<Record<WardenPortraitId, PortraitTheme>> = {
   sera: { bgInner: '#155e75', bgOuter: '#020617', ring: '#e2e8f0', eye: '#a5f3fc' },
   oren: { bgInner: '#3f6212', bgOuter: '#0b1307', ring: '#a3e635', eye: '#bef264' },
   malakor: { bgInner: '#7f1d1d', bgOuter: '#0c0505', ring: '#d4a017', eye: '#fdba74' },
+  morwen: { bgInner: '#3b1d4a', bgOuter: '#030208', ring: '#fb923c', eye: '#67e8f9' },
   player: { bgInner: '#3730a3', bgOuter: '#05031a', ring: '#fbbf24', eye: '#e0e7ff' },
 };
 
@@ -33,6 +34,7 @@ const LABELS: Readonly<Record<WardenPortraitId, string>> = {
   sera: 'Sera of the Glass Tide',
   oren: 'Bramble-Lord Oren',
   malakor: 'Archon Malakor',
+  morwen: 'Morwen Ashglass',
   player: 'Challenger Warden',
 };
 
@@ -198,6 +200,50 @@ function Player({ fx, seed }: { fx: Fx; seed: number }) {
   );
 }
 
+/** Morwen Ashglass: eclipse halo, smoked-glass half-mask, one ember eye and one tide eye, silver tethers. */
+function Morwen({ fx }: { fx: Fx }) {
+  return (
+    <g>
+      {/* the Long Eclipse behind her head */}
+      <circle cx={80} cy={58} r={46} fill="#fb923c" opacity={0.16} />
+      <path d={raysPath(80, 58, 40, 54, 22)} stroke="#fdba74" strokeOpacity={0.55} strokeWidth={1.1} strokeLinecap="round" />
+      <circle cx={80} cy={58} r={39} fill="none" stroke="#fff7ed" strokeWidth={1.6} filter={fx.glow} />
+      <circle cx={80} cy={58} r={37} fill="#05030a" />
+      {/* mantle with ember hem and frost clasp */}
+      <path d="M10 160 Q16 116 48 104 Q80 96 112 104 Q144 116 150 160 Z" fill="#1e1030" stroke="#fb923c" strokeOpacity={0.7} strokeWidth={1.3} />
+      <path d="M20 152 Q50 140 80 146 Q110 140 140 152" fill="none" stroke="#fb923c" strokeWidth={1.4} filter={fx.glow} />
+      <path d="M48 104 Q62 128 58 160 M112 104 Q98 128 102 160" fill="none" stroke="#a5f3fc" strokeOpacity={0.45} strokeWidth={1} />
+      {/* hair falling like smoke */}
+      <path d="M48 92 Q40 56 56 36 Q80 22 104 36 Q120 56 112 92 Q118 112 106 124 Q108 100 100 88 L60 88 Q52 100 54 124 Q42 112 48 92 Z" fill="#120a1c" stroke="#c4b5fd" strokeOpacity={0.35} strokeWidth={1} />
+      {/* face */}
+      <path d="M60 66 Q60 44 80 42 Q100 44 100 66 Q100 90 80 98 Q60 90 60 66 Z" fill="#a8a29e" />
+      {/* smoked-glass half mask over the left side */}
+      <path d="M60 62 Q60 46 80 44 L80 84 Q66 82 60 72 Z" fill="#164e63" opacity={0.85} stroke="#a5f3fc" strokeWidth={0.9} />
+      <path d="M64 54 L72 50 M63 60 L70 58" stroke="#ecfeff" strokeOpacity={0.6} strokeWidth={0.8} />
+      <g filter={fx.glow}>
+        <ellipse cx={71} cy={66} rx={4.4} ry={2.6} fill={fx.eye} />
+        <ellipse cx={89} cy={66} rx={4.4} ry={2.6} fill="#fb923c" />
+      </g>
+      <circle cx={71} cy={66} r={1.2} fill="#ecfeff" />
+      <circle cx={89} cy={66} r={1.2} fill="#fff7ed" />
+      <path d="M74 84 Q80 87 86 84" fill="none" stroke="#44403c" strokeWidth={1.6} strokeLinecap="round" />
+      {/* circlet with a tiny eclipse */}
+      <path d="M60 50 Q80 40 100 50" fill="none" stroke={fx.metal} strokeWidth={2} />
+      <circle cx={80} cy={44} r={4} fill="#05030a" stroke="#fdba74" strokeWidth={1.2} filter={fx.glow} />
+      {/* silver tethers from her hands to two ember lanterns */}
+      <path d="M50 120 Q34 112 24 126" fill="none" stroke="#e5e7eb" strokeWidth={1} strokeDasharray="3 2" />
+      <path d="M110 120 Q126 112 136 126" fill="none" stroke="#e5e7eb" strokeWidth={1} strokeDasharray="3 2" />
+      {[24, 136].map((x, i) => (
+        <g key={i}>
+          <path d={`M${x - 5} 126 L${x + 5} 126 L${x + 4} 140 L${x - 4} 140 Z`} fill="#1c1917" stroke={fx.metal} strokeWidth={1} />
+          <circle cx={x} cy={133} r={3} fill={i === 0 ? '#67e8f9' : '#fb923c'} filter={fx.glow} />
+        </g>
+      ))}
+      <path d={starPath(80, 124, 6, 2, 4)} fill="#fef3c7" filter={fx.glow} />
+    </g>
+  );
+}
+
 function isPortraitId(id: string): id is WardenPortraitId {
   return (WARDEN_PORTRAIT_IDS as readonly string[]).includes(id);
 }
@@ -218,6 +264,8 @@ export function WardenPortraitSvg({ warden, className, title }: WardenPortraitSv
       <Oren fx={fx} />
     ) : key === 'malakor' ? (
       <Malakor fx={fx} />
+    ) : key === 'morwen' ? (
+      <Morwen fx={fx} />
     ) : (
       <Player fx={fx} seed={7} />
     );

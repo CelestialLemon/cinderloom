@@ -7,12 +7,14 @@ import {
   MAX_DECK_ORDERS,
   ORDERS,
   STARTER_DECKS,
+  cardSet,
   decodeDeckCode,
   encodeDeckCode,
   getCard,
   hasCard,
   validateDeck,
   type CardDef,
+  type CardSet,
   type DialPhase,
   type Order,
 } from '../../engine';
@@ -45,6 +47,7 @@ interface Draft {
 type CostFilter = 'all' | 1 | 2 | 3 | 4 | 5;
 type TypeFilter = 'all' | 'unit' | 'spell';
 type PhaseFilter = 'all' | DialPhase;
+type SetFilter = 'all' | CardSet;
 
 const copyCap = (c: CardDef): number => (c.rarity === 'mythic' ? 1 : 2);
 const PHASES: readonly DialPhase[] = ['dawn', 'zenith', 'eclipse'];
@@ -239,6 +242,7 @@ export function DeckWorkshopScreen({
   const [typeF, setTypeF] = useState<TypeFilter>('all');
   const [costF, setCostF] = useState<CostFilter>('all');
   const [phaseF, setPhaseF] = useState<PhaseFilter>('all');
+  const [setF, setSetF] = useState<SetFilter>('all');
   const [search, setSearch] = useState('');
   const [hovered, setHovered] = useState<CardDef | null>(null);
   const [pinned, setPinned] = useState<CardDef | null>(null);
@@ -276,10 +280,11 @@ export function DeckWorkshopScreen({
       if (typeF !== 'all' && c.type !== typeF) return false;
       if (costF !== 'all' && (costF === 5 ? c.cost < 5 : c.cost !== costF)) return false;
       if (phaseF !== 'all' && c.phaseTag !== phaseF) return false;
+      if (setF !== 'all' && cardSet(c) !== setF) return false;
       if (q && !`${c.name} ${c.abilityText} ${c.kindleText} ${(c.keywords ?? []).join(' ')}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [orderF, typeF, costF, phaseF, search]);
+  }, [orderF, typeF, costF, phaseF, setF, search]);
 
   const setCards = (cards: string[]) => {
     setDeck((d) => ({ ...d, cards }));
@@ -512,6 +517,27 @@ export function DeckWorkshopScreen({
                       </>
                     ),
                   })),
+                ]}
+              />
+              <FilterRow<SetFilter>
+                label="Set"
+                value={setF}
+                onChange={setSetF}
+                options={[
+                  { value: 'all', label: 'All' },
+                  { value: 'core', label: 'Core' },
+                  {
+                    value: 'eclipse',
+                    label: (
+                      <span className="flex items-center gap-1" title="Embers of the Long Eclipse" data-testid="set-filter-eclipse">
+                        <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden>
+                          <circle cx="6" cy="6" r="5" fill="#f59e0b" />
+                          <circle cx="7.4" cy="5" r="4.2" fill="#1e1530" stroke="#c4b5fd" strokeWidth="0.8" />
+                        </svg>
+                        Embers
+                      </span>
+                    ),
+                  },
                 ]}
               />
             </div>

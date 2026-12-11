@@ -7,7 +7,7 @@
 
 import { getCard } from './cards';
 import type { WardenTier } from './decks';
-import { getEffectivePower, getEffectiveArmor, hasKeyword, listUnits, nextDialPhase, opponentOf, unitsAtShrine } from './effects';
+import { getEffectivePower, getEffectiveArmor, hasKeyword, listUnits, nextDialPhase, opponentOf, tetherGuard, unitsAtShrine } from './effects';
 import { mulberry32Step, normalizeSeed } from './rng';
 import {
   applyActionUnchecked,
@@ -64,6 +64,10 @@ export interface AiWeights {
   lethal: number;
   /** Fear of the waiting player's next-turn Strikes on our exposed front units. */
   exposure: number;
+  /** Multiplier on Resonance triggers expected at Shrines a side controls. */
+  resonance: number;
+  /** A Tether unit guarding a friendly Vanguard. */
+  tether: number;
 }
 
 const BASE_WEIGHTS: AiWeights = {
@@ -91,6 +95,8 @@ const BASE_WEIGHTS: AiWeights = {
   threat: 0.6,
   lethal: 1,
   exposure: 1.5,
+  resonance: 1,
+  tether: 2,
 };
 
 interface TierConfig {
@@ -153,6 +159,22 @@ const TIERS: Record<WardenTier, TierConfig> = {
     noiseMargin: 0,
     weights: { ...BASE_WEIGHTS, armor: 3.5, vitality: 2.1, verdant: 2.5, sanctumGrowth: 1.8, stalwart: 2, threat: 0.75 },
   },
+  // Morwen's personality: a shrine-hungry zealot. Searches a little wider than the
+  // Tactician with a short end-of-turn and reply look-ahead, and prizes Power, Cinder
+  // Scorch, Resonance (holding a Shrine for a whole turn) and Tether walls.
+  zealot: {
+    depth: 3,
+    beamWidth: 7,
+    kindleCap: 2,
+    placementCap: 4,
+    spellTargetCap: 3,
+    marchCap: 2,
+    endTurnSim: 3,
+    replySim: 1,
+    noiseTop: 1,
+    noiseMargin: 0,
+    weights: { ...BASE_WEIGHTS, radiance: 1.2, power: 3.3, cinder: 2.5, resonance: 1.5, tether: 1.8, threat: 0.75, lethal: 1.3 },
+  },
   master: {
     depth: 4,
     beamWidth: 12,
@@ -179,7 +201,26 @@ interface CardFeatures {
   engine: number;
   dial: boolean;
   channel: boolean;
+  /** Estimated value of one Resonance trigger, in evaluation points (0 = none). */
+  resonance: number;
 }
+
+/**
+ * Value of one Resonance trigger, in evaluation points (≈ 10 per Radiance,
+ * 3 per Power, 2.5 per card in hand). Unlisted Resonance cards get the default.
+ */
+const RESONANCE_VALUE: Readonly<Record<string, number>> = {
+  'gild-aurelith-last-bell': 11,
+  'tide-nyxara-unsetting-moon': 4.5,
+  'pyre-sunderflame-champion': 3,
+  'pyre-kindleclaw-raider': 2.5,
+  'tide-tidelock-oracle': 2.5,
+  'thorn-cairnmoss-shepherd': 2,
+  'thorn-wyrdoak-bastion': 1.5,
+  'gild-crownlight-vigil': 2,
+  'unb-shrinebell-orrery': 1.5,
+};
+const DEFAULT_RESONANCE_VALUE = 2.5;
 
 const featureCache = new Map<string, CardFeatures>();
 
@@ -193,6 +234,7 @@ function features(cardId: string): CardFeatures {
       engine: (fx.turnStart ? 1 : 0) + (fx.friendlySpell ? 0.5 : 0) + (fx.claim ? 0.7 : 0) + (fx.death ? 0.4 : 0),
       dial: !!fx.dialTurn,
       channel: !!fx.channel,
+      resonance: fx.resonance ? (RESONANCE_VALUE[cardId] ?? DEFAULT_RESONANCE_VALUE) : 0,
     };
     featureCache.set(cardId, f);
   }
@@ -225,6 +267,10 @@ function unitValue(state: GameState, u: UnitState, w: AiWeights, activeOwner: bo
   if (f.dial) v += w.dialEngine;
   if (f.channel && u.slot === 'sanctum') v += w.engine * 0.7;
   if (u.slot === 'sanctum' && state.dial === 'dawn' && activeOwner) v += w.sanctumGrowth;
+  // Resonance: a small standing premium (the Shrine bonus itself is valued in shrineOutlook).
+  if (f.resonance > 0) v += f.resonance * w.resonance * 0.25;
+  // Tether: worth more while it actually guards a Vanguard.
+  if (u.slot === 'sanctum' && hasKeyword(u, 'tether') && state.players[u.owner].board[u.shrine].vanguard) v += w.tether;
   return v;
 }
 
@@ -243,6 +289,10 @@ function shrineOutlook(state: GameState, player: PlayerIndex, w: AiWeights): Shr
     if (getShrinePower(state, player, shrine) <= getShrinePower(state, foe, shrine)) continue;
     held++;
     blessing += shrineBlessingValue(state, player, shrine, w);
+    for (const u of unitsAtShrine(state, player, shrine)) {
+      const r = features(u.cardId).resonance;
+      if (r > 0) blessing += r * w.resonance;
+    }
   }
   control = held * SHRINE_RADIANCE + (held === SHRINES.length ? TRIAD_BONUS : 0);
   return { control, blessing };
@@ -298,8 +348,10 @@ function exposureRisk(state: GameState, active: PlayerIndex, w: AiWeights): numb
     const attacker = state.players[waiting].board[shrine].vanguard;
     if (!attacker || attacker.frozen > 0) continue;
     const mine = state.players[active].board[shrine];
-    const target = mine.vanguard ?? mine.sanctum;
-    if (!target) continue;
+    const front = mine.vanguard ?? mine.sanctum;
+    if (!front) continue;
+    // A Tether behind our Vanguard takes the blow instead.
+    const target = tetherGuard(state, front) ?? front;
     if (hasKeyword(target, 'aegis')) continue;
     const dmg = Math.max(0, attacker.power + attacker.tempPower + zenith - target.armor);
     if (dmg <= 0) continue;
@@ -501,6 +553,14 @@ function placementPreScore(state: GameState, a: Extract<GameAction, { type: 'pla
     if (f.channel || def.keywords?.includes('volley') || f.engine > 0) s += 1.5;
     if (mb.vanguard) s += 1;
     else if (power >= 3) s -= 1;
+    // Tether belongs behind a Vanguard.
+    if (def.keywords?.includes('tether')) s += mb.vanguard ? 2.5 : -0.5;
+  }
+  if (a.slot === 'vanguard' && def.keywords?.includes('tether')) s -= 1;
+  // Resonance wants a Shrine it can actually hold.
+  if (features(cardId).resonance > 0) {
+    const lead = getShrinePower(state, me, a.shrine) + power - getShrinePower(state, foe, a.shrine);
+    s += lead > 0 ? 1 : -0.5;
   }
   const mine = getShrinePower(state, me, a.shrine);
   const theirs = getShrinePower(state, foe, a.shrine);

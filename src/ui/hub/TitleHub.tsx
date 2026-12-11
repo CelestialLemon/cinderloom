@@ -27,6 +27,7 @@ export const TIER_META: Readonly<Record<WardenTier, { label: string; color: stri
   standard: { label: 'Standard', color: '#bbf7d0', bg: 'rgba(22,163,74,0.18)' },
   tactician: { label: 'Tactician', color: '#bae6fd', bg: 'rgba(14,165,233,0.18)' },
   stalwart: { label: 'Stalwart', color: '#fde68a', bg: 'rgba(217,119,6,0.2)' },
+  zealot: { label: 'Zealot', color: '#fdba74', bg: 'rgba(234,88,12,0.2)' },
   master: { label: 'Master', color: '#fecaca', bg: 'rgba(220,38,38,0.22)' },
 };
 

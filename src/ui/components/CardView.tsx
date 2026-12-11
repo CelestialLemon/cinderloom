@@ -1,7 +1,7 @@
 // Cinderloom — unified collectible card component used by the hub, draft,
 // workshop and (later) the battle screen.
 import type { MouseEvent, ReactElement, ReactNode } from 'react';
-import { GILDED_RULE_TEXT, RULES_GLOSSARY, gildedCardDef, type CardDef, type DialPhase, type Keyword, type Rarity } from '../../engine';
+import { CARD_SET_NAMES, GILDED_RULE_TEXT, RULES_GLOSSARY, gildedCardDef, type CardDef, type DialPhase, type Keyword, type Rarity } from '../../engine';
 import {
   CardArtSvg,
   DialPhaseIconSvg,
@@ -180,6 +180,18 @@ function StatGem({ value, kind, sizePx }: { value: number; kind: 'power' | 'vita
     >
       <span style={{ transform: kind === 'power' ? 'rotate(-45deg)' : undefined }}>{value}</span>
     </div>
+  );
+}
+
+/** Expansion mark: a small eclipsed sun (Core cards carry no mark). */
+function SetMark({ card }: { card: CardDef }) {
+  if (!card.set || card.set === 'core') return null;
+  return (
+    <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 shrink-0" role="img" aria-label={CARD_SET_NAMES[card.set]} data-set={card.set}>
+      <title>{CARD_SET_NAMES[card.set]}</title>
+      <circle cx="6" cy="6" r="5" fill="#f59e0b" />
+      <circle cx="7.4" cy="5" r="4.2" fill="#1e1530" stroke="#c4b5fd" strokeWidth="0.8" />
+    </svg>
   );
 }
 
@@ -479,6 +491,7 @@ function LibraryCard(props: CardViewProps): ReactElement {
           <span className="font-display text-[8px] font-bold tracking-widest uppercase" style={{ color: RARITY_TEXT[card.rarity] }}>
             {RARITY_LABEL[card.rarity]}
           </span>
+          <SetMark card={card} />
         </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-1 px-2 pt-1 pb-1.5">
@@ -535,6 +548,7 @@ function DraftCard(props: CardViewProps): ReactElement {
           <span className="font-display text-[8px] font-bold tracking-widest uppercase" style={{ color: RARITY_TEXT[card.rarity] }}>
             {RARITY_LABEL[card.rarity]}
           </span>
+          <SetMark card={card} />
         </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-1 px-1.5 pt-1 pb-1.5">
@@ -583,6 +597,12 @@ function InspectorCard(props: CardViewProps): ReactElement {
             <span className="font-display text-[10px] font-semibold tracking-wider" style={{ color: meta.accent }}>
               {meta.name}
             </span>
+            {card.set && card.set !== 'core' && (
+              <span className="flex items-center gap-1 font-display text-[10px] font-semibold tracking-wider text-[#c4b5fd]" data-testid="card-set-name">
+                <SetMark card={card} />
+                {CARD_SET_NAMES[card.set]}
+              </span>
+            )}
           </div>
           {card.attunementReq > 0 && (
             <p className={`mt-1 text-[11px] ${attunementUnmet ? 'text-rose-300' : 'text-[#b5a890]'}`}>

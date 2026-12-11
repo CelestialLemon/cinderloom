@@ -38,6 +38,8 @@ export const KEYWORD_LABELS: Readonly<Record<Keyword, string>> = {
   aegis: 'Aegis',
   quickblade: 'Quickblade',
   stalwart: 'Stalwart',
+  tether: 'Tether',
+  resonance: 'Resonance',
 };
 
 const KEYWORD_GLYPHS: Readonly<Record<Keyword, ReactElement>> = {
@@ -81,6 +83,25 @@ const KEYWORD_GLYPHS: Readonly<Record<Keyword, ReactElement>> = {
       <path d="M5 17 L5 7 L4 7 L4 4 L7 4 L7 5.5 L9 5.5 L9 4 L11 4 L11 5.5 L13 5.5 L13 4 L16 4 L16 7 L15 7 L15 17 Z" fill="currentColor" fillOpacity={0.22} />
       <path d="M8.5 17 L8.5 13 Q10 11 11.5 13 L11.5 17" />
       <path d="M2.5 17.5 L17.5 17.5" />
+    </g>
+  ),
+  // Tether: a guarding link — a small ring (Sanctum) chained up to a shield (Vanguard).
+  tether: (
+    <g>
+      <path d="M10 2 L15 4 L14.6 8 Q13.8 10.8 10 12 Q6.2 10.8 5.4 8 L5 4 Z" fill="currentColor" fillOpacity={0.28} />
+      <path d="M10 12 L10 13.6" />
+      <ellipse cx={10} cy={15.6} rx={1.7} ry={2.1} />
+      <path d="M3 17.5 Q6.5 14.5 8.3 15.6 M17 17.5 Q13.5 14.5 11.7 15.6" strokeWidth={1.1} />
+    </g>
+  ),
+  // Resonance: a Shrine pillar ringing out concentric arcs.
+  resonance: (
+    <g>
+      <path d="M8.2 17.5 L8.2 9 L10 7 L11.8 9 L11.8 17.5 Z" fill="currentColor" fillOpacity={0.35} />
+      <path d="M6 17.5 L14 17.5" />
+      <path d="M6 8.5 A5 5 0 0 1 14 8.5" strokeWidth={1.2} />
+      <path d="M3.6 7.2 A8 8 0 0 1 16.4 7.2" strokeWidth={1.1} strokeOpacity={0.75} />
+      <path d="M1.6 5.6 A10.6 10.6 0 0 1 18.4 5.6" strokeWidth={1} strokeOpacity={0.5} />
     </g>
   ),
 };

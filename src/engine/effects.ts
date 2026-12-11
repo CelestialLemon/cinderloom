@@ -59,6 +59,17 @@ export const getEffectiveArmor = (u: UnitState): number => Math.max(0, u.armor +
 export const getEffectiveMaxVitality = (u: UnitState): number => u.maxVitality + u.tempVitality;
 export const hasKeyword = (u: UnitState, k: Keyword): boolean => u.keywords.includes(k);
 
+/**
+ * Tether: a Sanctum unit with Tether takes all damage that would be dealt to the
+ * friendly Vanguard at its Shrine (its own Armor and Aegis apply). Returns that
+ * Tether unit, or null when `u` is not a guarded Vanguard.
+ */
+export function tetherGuard(state: GameState, u: UnitState): UnitState | null {
+  if (u.slot !== 'vanguard') return null;
+  const back = state.players[u.owner].board[u.shrine].sanctum;
+  return back && back.instanceId !== u.instanceId && back.keywords.includes('tether') ? back : null;
+}
+
 export function isUnitReady(u: UnitState): boolean {
   return !u.actedThisTurn && u.frozen === 0 && (!u.summonedThisTurn || hasKeyword(u, 'swift'));
 }
@@ -148,6 +159,11 @@ export function drawCards(ctx: EffectContext, player: PlayerIndex, count: number
 export function dealDamage(ctx: EffectContext, unitId: string, amount: number): number {
   const u = findUnit(ctx.state, unitId);
   if (!u || amount <= 0) return 0;
+  const guard = tetherGuard(ctx.state, u);
+  if (guard) {
+    ctx.events.push({ type: 'TETHER_GUARDED', tetherId: guard.instanceId, vanguardId: u.instanceId, amount });
+    return dealDamage(ctx, guard.instanceId, amount);
+  }
   const armor = getEffectiveArmor(u);
   const afterArmor = Math.max(0, amount - armor);
   if (afterArmor <= 0) {
