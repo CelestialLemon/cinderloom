@@ -10,8 +10,19 @@ export {
   RadianceIconSvg,
   LoomIconSvg,
   KEYWORD_LABELS,
+  PHASE_COLOR,
   type KeywordIconSvgProps,
   type DialPhaseIconSvgProps,
 } from './KeywordIconSvg';
 export { ORDER_SCENE, type SceneTheme } from './palette';
+export {
+  SUNSTONE_CARD_ART,
+  SUNSTONE_WARDEN_ART,
+  SUNSTONE_WORLD_ART,
+  SUNSTONE_SHRINE_ART,
+  resolveSunstoneAsset,
+  getCardArtAsset,
+  getWardenArtAsset,
+  getShrineArtAsset,
+} from './assetManifest';
 export { sanitizeId, useScopedIds } from './svgUtils';

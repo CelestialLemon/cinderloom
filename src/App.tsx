@@ -57,7 +57,7 @@ const TrialScreen = lazy(() => loadTrial().then((m) => ({ default: m.TrialScreen
 function ScreenFallback(): ReactElement {
   return (
     <div className="flex h-screen w-full items-center justify-center" role="status" aria-live="polite">
-      <span className="font-display text-[13px] tracking-[0.3em] text-amber-200/70 uppercase animate-pulse">Kindling…</span>
+      <span className="font-display text-[13px] tracking-[0.3em] text-[#A97B3A] uppercase animate-pulse">Kindling…</span>
     </div>
   );
 }

@@ -1,4 +1,6 @@
 // Cinderloom — Field Guide: an illustrated, tabbed rules reference.
+// Sunstone Agora: a carved Parian-marble temple folio over a warm translucent
+// backdrop, with a Greek-key header band and sunlit umber typography.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import {
   DECK_SIZE,
@@ -21,6 +23,7 @@ import {
   LoomIconSvg,
   ORDER_META,
   OrderEmblemSvg,
+  PHASE_COLOR,
   RadianceIconSvg,
   SHRINE_COLORS,
   ShrineCrestSvg,
@@ -36,10 +39,10 @@ export interface RulesModalProps {
 type TabId = 'objective' | 'loom' | 'sundial' | 'combat';
 
 const TABS: ReadonlyArray<{ id: TabId; label: string; icon: ReactNode }> = [
-  { id: 'objective', label: 'Objective & Shrines', icon: <RadianceIconSvg className="h-4 w-4 text-amber-300" /> },
-  { id: 'loom', label: 'Loom & Kindling', icon: <LoomIconSvg className="h-4 w-4 text-cyan-300" /> },
-  { id: 'sundial', label: 'The Sundial', icon: <DialPhaseIconSvg phase="zenith" className="h-4 w-4 text-amber-200" /> },
-  { id: 'combat', label: 'Combat & Keywords', icon: <KeywordIconSvg keyword="quickblade" className="h-4 w-4 text-orange-300" /> },
+  { id: 'objective', label: 'Objective & Shrines', icon: <RadianceIconSvg className="h-4 w-4 text-[#C2913A]" /> },
+  { id: 'loom', label: 'Loom & Kindling', icon: <LoomIconSvg className="h-4 w-4 text-[#2E6E9E]" /> },
+  { id: 'sundial', label: 'The Sundial', icon: <DialPhaseIconSvg phase="zenith" className="h-4 w-4 text-[#C2913A]" /> },
+  { id: 'combat', label: 'Combat & Keywords', icon: <KeywordIconSvg keyword="quickblade" className="h-4 w-4 text-[#C0532E]" /> },
 ];
 
 const SHRINE_BLESSINGS: Readonly<Record<ShrineId, { name: string; text: string }>> = {
@@ -55,19 +58,19 @@ const PHASES: ReadonlyArray<{ phase: DialPhase; name: string; color: string; tex
   {
     phase: 'dawn',
     name: 'Dawn',
-    color: '#fcd34d',
+    color: PHASE_COLOR.dawn,
     text: 'At the end of your turn, each of your Sanctum units gains +1 max Vitality and heals 1. A patient phase for building your back line.',
   },
   {
     phase: 'zenith',
     name: 'Zenith',
-    color: '#fde68a',
+    color: PHASE_COLOR.zenith,
     text: 'The active player’s Strikes deal +1 damage. The sun is high — push your Vanguards forward.',
   },
   {
     phase: 'eclipse',
     name: 'Eclipse',
-    color: '#c4b5fd',
+    color: PHASE_COLOR.eclipse,
     text: 'Spells cost 1 less Loom (minimum 1), and every Claim grants +1 extra Radiance. The phase to cash in.',
   },
 ];
@@ -79,25 +82,25 @@ const EXPANSION_KEYWORDS: readonly Keyword[] = ['tether', 'resonance'];
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="font-display text-sm font-bold tracking-widest text-amber-200/90 uppercase">{title}</h3>
+      <h3 className="font-display text-sm font-bold tracking-widest text-[#A97B3A] uppercase">{title}</h3>
       {children}
     </section>
   );
 }
 
 function P({ children }: { children: ReactNode }) {
-  return <p className="text-[13.5px] leading-relaxed text-[#ddd2bc]">{children}</p>;
+  return <p className="text-[13.5px] leading-relaxed text-[#3B2A1E]">{children}</p>;
 }
 
 function B({ children }: { children: ReactNode }) {
-  return <strong className="font-semibold text-[#fbf3e0]">{children}</strong>;
+  return <strong className="font-semibold text-[#7E5A26]">{children}</strong>;
 }
 
 function ObjectiveTab() {
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-4 rounded-xl border border-amber-400/30 bg-gradient-to-r from-amber-500/15 via-amber-500/5 to-transparent p-4">
-        <RadianceIconSvg className="h-12 w-12 shrink-0 text-amber-300 drop-shadow-[0_0_10px_rgba(252,211,77,0.6)]" />
+      <div className="flex items-center gap-4 rounded-xl border border-[#C2913A]/40 bg-gradient-to-r from-[#F7E09E]/40 via-[#F7E09E]/15 to-transparent p-4">
+        <RadianceIconSvg className="h-12 w-12 shrink-0 text-[#C2913A] drop-shadow-[0_0_10px_rgba(194,145,58,0.5)]" />
         <div>
           <div className="font-display text-xl font-bold text-gilded">First to {RADIANCE_TO_WIN} Radiance wins.</div>
           <P>
@@ -118,21 +121,21 @@ function ObjectiveTab() {
             <div
               key={s}
               className="flex flex-col items-center gap-2 rounded-xl border p-3 text-center"
-              style={{ borderColor: `${SHRINE_COLORS[s].accent}44`, background: `linear-gradient(180deg, ${SHRINE_COLORS[s].deep}, #120f16)` }}
+              style={{ borderColor: `${SHRINE_COLORS[s].primary}55`, background: `linear-gradient(180deg, #FBF8F1, ${SHRINE_COLORS[s].accent}55)` }}
             >
               <ShrineCrestSvg shrine={s} className="h-16 w-16" />
-              <div className="font-display text-sm font-bold" style={{ color: SHRINE_COLORS[s].accent }}>
+              <div className="font-display text-sm font-bold" style={{ color: SHRINE_COLORS[s].deep }}>
                 {SHRINE_NAMES[s]}
               </div>
-              <div className="font-display text-[11px] font-semibold tracking-wider text-[#f3ead8] uppercase">{SHRINE_BLESSINGS[s].name}</div>
-              <p className="text-[12px] leading-snug text-[#c9bca2]">{SHRINE_BLESSINGS[s].text}</p>
+              <div className="font-display text-[11px] font-semibold tracking-wider text-[#3B2A1E] uppercase">{SHRINE_BLESSINGS[s].name}</div>
+              <p className="text-[12px] leading-snug text-[#735844]">{SHRINE_BLESSINGS[s].text}</p>
             </div>
           ))}
         </div>
       </Section>
 
       <Section title="Triad Convergence">
-        <div className="flex items-start gap-3 rounded-lg border border-[rgba(201,162,75,0.3)] bg-black/30 p-3">
+        <div className="flex items-start gap-3 rounded-lg border border-[#C2913A]/35 bg-[#F3EBDC] p-3">
           <div className="flex -space-x-2">
             {SHRINES.map((s) => (
               <ShrineCrestSvg key={s} shrine={s} className="h-8 w-8" />
@@ -162,10 +165,10 @@ function ObjectiveTab() {
 function LoomTab() {
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-4 rounded-xl border border-cyan-300/30 bg-gradient-to-r from-cyan-500/15 via-cyan-500/5 to-transparent p-4">
-        <LoomIconSvg className="h-12 w-12 shrink-0 text-cyan-300 drop-shadow-[0_0_10px_rgba(103,232,249,0.6)]" />
+      <div className="flex items-center gap-4 rounded-xl border border-[#2E6E9E]/35 bg-gradient-to-r from-[#2E6E9E]/12 via-[#2E6E9E]/5 to-transparent p-4">
+        <LoomIconSvg className="h-12 w-12 shrink-0 text-[#2E6E9E] drop-shadow-[0_0_10px_rgba(46,110,158,0.4)]" />
         <div>
-          <div className="font-display text-xl font-bold text-cyan-100">Every card is two cards.</div>
+          <div className="font-display text-xl font-bold text-[#2E6E9E]">Every card is two cards.</div>
           <P>
             Each card in hand can be <B>played</B> for its Loom cost — or <B>Kindled</B> into the Loom to grow your resources.
           </P>
@@ -175,20 +178,20 @@ function LoomTab() {
       <Section title="Kindling (once per turn)">
         <ul className="grid gap-2 sm:grid-cols-3">
           {[
-            { icon: <LoomIconSvg className="h-6 w-6 text-cyan-300" />, title: '+1 Loom', text: `Your maximum Loom grows by 1 (up to ${MAX_LOOM_CAP}) and you gain 1 Loom to spend right now.` },
+            { icon: <LoomIconSvg className="h-6 w-6 text-[#2E6E9E]" />, title: '+1 Loom', text: `Your maximum Loom grows by 1 (up to ${MAX_LOOM_CAP}) and you gain 1 Loom to spend right now.` },
             {
               icon: <OrderEmblemSvg order="gildspire" className="h-6 w-6" />,
               title: '+1 Attunement',
               text: 'Kindling an Order card adds 1 Attunement to that Order — unlocking powerful cards that require it.',
             },
-            { icon: <FlameIcon className="h-6 w-6 text-orange-400" />, title: 'Kindle Echo', text: 'The card’s Kindle Echo — the ember strip on every card — resolves immediately.' },
+            { icon: <FlameIcon className="h-6 w-6 text-[#C0532E]" />, title: 'Kindle Echo', text: 'The card’s Kindle Echo — the ember strip on every card — resolves immediately.' },
           ].map((x) => (
-            <li key={x.title} className="flex flex-col gap-1.5 rounded-lg border border-[rgba(201,162,75,0.25)] bg-black/30 p-3">
+            <li key={x.title} className="flex flex-col gap-1.5 rounded-lg border border-[#D9CCB3] bg-[#F3EBDC] p-3">
               <div className="flex items-center gap-2">
                 {x.icon}
-                <span className="font-display text-sm font-bold text-[#fbf3e0]">{x.title}</span>
+                <span className="font-display text-sm font-bold text-[#3B2A1E]">{x.title}</span>
               </div>
-              <p className="text-[12.5px] leading-snug text-[#c9bca2]">{x.text}</p>
+              <p className="text-[12.5px] leading-snug text-[#735844]">{x.text}</p>
             </li>
           ))}
         </ul>
@@ -197,7 +200,7 @@ function LoomTab() {
       <Section title="Spending Loom">
         <P>
           At the start of each turn your Loom refills to your maximum, plus any bonus Surge (from the Crown Spire’s blessing or card
-          effects). Unspent Loom does not carry over. The cyan medallion on a card shows its cost — it glows brighter when the cost is
+          effects). Unspent Loom does not carry over. The azure medallion on a card shows its cost — it glows brighter when the cost is
           currently reduced.
         </P>
       </Section>
@@ -209,13 +212,13 @@ function LoomTab() {
         </P>
         <div className="flex flex-wrap gap-2">
           {(['pyrebound', 'tideglass', 'thornward', 'gildspire', 'unbound'] as const).map((o) => (
-            <div key={o} className="flex items-center gap-2 rounded-full border border-white/10 bg-black/30 py-1 pr-3 pl-1">
+            <div key={o} className="flex items-center gap-2 rounded-full border border-[#D9CCB3] bg-[#F3EBDC] py-1 pr-3 pl-1">
               <OrderEmblemSvg order={o} className="h-6 w-6" />
               <div className="leading-tight">
                 <div className="font-display text-[12px] font-bold" style={{ color: ORDER_META[o].accent }}>
                   {ORDER_META[o].name}
                 </div>
-                <div className="font-lore text-[11px] text-[#a89d86] italic">{ORDER_META[o].tagline}</div>
+                <div className="font-lore text-[11px] text-[#735844] italic">{ORDER_META[o].tagline}</div>
               </div>
             </div>
           ))}
@@ -234,13 +237,13 @@ function SundialTab() {
       </P>
       <div className="grid gap-3 sm:grid-cols-3">
         {PHASES.map((p, i) => (
-          <div key={p.phase} className="relative flex flex-col items-center gap-2 rounded-xl border border-white/10 bg-black/35 p-4 text-center">
+          <div key={p.phase} className="relative flex flex-col items-center gap-2 rounded-xl border border-[#D9CCB3] bg-[#F3EBDC] p-4 text-center">
             <DialPhaseIconSvg phase={p.phase} className="h-12 w-12" />
             <div className="font-display text-lg font-bold" style={{ color: p.color }}>
               {p.name}
             </div>
-            <p className="text-[12.5px] leading-snug text-[#d4c8b0]">{p.text}</p>
-            {i < PHASES.length - 1 && <span className="absolute top-1/2 -right-3 hidden text-amber-300/70 sm:block">➜</span>}
+            <p className="text-[12.5px] leading-snug text-[#735844]">{p.text}</p>
+            {i < PHASES.length - 1 && <span className="absolute top-1/2 -right-3 hidden text-[#C2913A]/80 sm:block">➜</span>}
           </div>
         ))}
       </div>
@@ -250,7 +253,7 @@ function SundialTab() {
           ability on the board. Cards with a phase tag (the small sun or moon on the type line) are built to shine in that phase.
         </P>
         <P>
-          <span className="text-[#a89d86]">{RULES_GLOSSARY['On Dial Turn']}</span>
+          <span className="text-[#735844]">{RULES_GLOSSARY['On Dial Turn']}</span>
         </P>
       </Section>
     </div>
@@ -270,13 +273,13 @@ function CombatTab() {
     <div className="flex flex-col gap-4">
       <Section title="Vanguard & Sanctum">
         <div className="grid gap-2 sm:grid-cols-2">
-          <div className="rounded-lg border border-orange-400/30 bg-orange-500/10 px-3 py-2">
-            <div className="font-display text-sm font-bold text-orange-200">Vanguard — the front line</div>
-            <p className="mt-1 text-[12.5px] leading-snug text-[#d4c8b0]">Strikes and Claims. Shields your Sanctum: enemies must go through it first.</p>
+          <div className="rounded-lg border border-[#C0532E]/35 bg-[#C0532E]/10 px-3 py-2">
+            <div className="font-display text-sm font-bold text-[#C0532E]">Vanguard — the front line</div>
+            <p className="mt-1 text-[12.5px] leading-snug text-[#735844]">Strikes and Claims. Shields your Sanctum: enemies must go through it first.</p>
           </div>
-          <div className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-3 py-2">
-            <div className="font-display text-sm font-bold text-sky-200">Sanctum — the back line</div>
-            <p className="mt-1 text-[12.5px] leading-snug text-[#d4c8b0]">Channels to empower its Vanguard and grows during Dawn. Still adds its Power to Shrine control.</p>
+          <div className="rounded-lg border border-[#2E6E9E]/35 bg-[#2E6E9E]/10 px-3 py-2">
+            <div className="font-display text-sm font-bold text-[#2E6E9E]">Sanctum — the back line</div>
+            <p className="mt-1 text-[12.5px] leading-snug text-[#735844]">Channels to empower its Vanguard and grows during Dawn. Still adds its Power to Shrine control.</p>
           </div>
         </div>
         <P>
@@ -286,12 +289,12 @@ function CombatTab() {
       <Section title="Actions">
         <div className="grid gap-2 sm:grid-cols-2">
           {actions.map((a) => (
-            <div key={a.name} className="rounded-lg border border-[rgba(201,162,75,0.22)] bg-black/30 px-2.5 py-2">
+            <div key={a.name} className="rounded-lg border border-[#D9CCB3] bg-[#F3EBDC] px-2.5 py-2">
               <div className="flex items-baseline justify-between gap-2">
-                <span className="font-display text-sm font-bold text-[#fbf3e0]">{a.name}</span>
-                <span className="text-[10px] tracking-wider text-[#a89d86] uppercase">{a.who}</span>
+                <span className="font-display text-sm font-bold text-[#3B2A1E]">{a.name}</span>
+                <span className="text-[10px] tracking-wider text-[#8A7F6C] uppercase">{a.who}</span>
               </div>
-              <p className="mt-0.5 text-[12px] leading-snug text-[#c9bca2]">{a.text}</p>
+              <p className="mt-0.5 text-[12px] leading-snug text-[#735844]">{a.text}</p>
             </div>
           ))}
         </div>
@@ -299,13 +302,13 @@ function CombatTab() {
       <Section title="Keywords">
         <div className="grid gap-2 sm:grid-cols-2">
           {KEYWORDS.map((k) => (
-            <div key={k} className="flex items-start gap-2 rounded-lg border border-[rgba(201,162,75,0.22)] bg-black/30 px-2.5 py-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-amber-300/40 bg-amber-500/10">
-                <KeywordIconSvg keyword={k} className="h-4 w-4 text-amber-300" />
+            <div key={k} className="flex items-start gap-2 rounded-lg border border-[#D9CCB3] bg-[#F3EBDC] px-2.5 py-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#C2913A]/50 bg-[#F7E09E]/40">
+                <KeywordIconSvg keyword={k} className="h-4 w-4 text-[#A97B3A]" />
               </span>
               <div>
-                <div className="font-display text-sm font-bold text-[#fbf3e0]">{KEYWORD_LABELS[k]}</div>
-                <p className="text-[12px] leading-snug text-[#c9bca2]">{RULES_GLOSSARY[KEYWORD_LABELS[k]]}</p>
+                <div className="font-display text-sm font-bold text-[#3B2A1E]">{KEYWORD_LABELS[k]}</div>
+                <p className="text-[12px] leading-snug text-[#735844]">{RULES_GLOSSARY[KEYWORD_LABELS[k]]}</p>
               </div>
             </div>
           ))}
@@ -338,7 +341,7 @@ function CombatTab() {
       <Section title="Triggers & Tie-breaks">
         <div className="flex flex-col gap-1">
           {['Deploy', 'On Turn Start', 'On Death', 'Kindle Echo', 'Tie-breaks'].map((t) => (
-            <p key={t} className="text-[12.5px] leading-snug text-[#c9bca2]">
+            <p key={t} className="text-[12.5px] leading-snug text-[#735844]">
               <B>{t}:</B> {RULES_GLOSSARY[t]}
             </p>
           ))}
@@ -378,26 +381,26 @@ export function RulesModal({ isOpen, onClose }: RulesModalProps): ReactElement |
 
   return (
     <div
-      className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-[#3B2A1E]/35 p-3 backdrop-blur-sm sm:p-6"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Cinderloom Field Guide"
     >
-      <div className="panel-brass flex max-h-full w-full max-w-4xl animate-pop-in flex-col overflow-hidden rounded-2xl" onClick={(e) => e.stopPropagation()}>
-        <header className="flex items-center justify-between gap-3 border-b border-[rgba(201,162,75,0.25)] px-5 py-3">
+      <div className="agora-panel flex max-h-full w-full max-w-4xl animate-pop-in flex-col overflow-hidden rounded-2xl" onClick={(e) => e.stopPropagation()}>
+        <header className="flex items-center justify-between gap-3 border-b border-[#D9CCB3] px-5 py-3">
           <div className="flex items-center gap-3">
             <ShrineCrestSvg shrine="crown" className="h-9 w-9" />
             <div>
               <h2 className="font-display text-xl font-bold tracking-wider text-gilded">Field Guide</h2>
-              <p className="font-lore text-[13px] text-[#a89d86] italic">The rites of the Shrines, the Loom and the Sundial.</p>
+              <p className="font-lore text-[13px] text-[#735844] italic">The rites of the Shrines, the Loom and the Sundial.</p>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="btn-brass rounded-full px-3 py-1.5 text-sm" aria-label="Close Field Guide">
+          <button type="button" onClick={onClose} className="agora-btn-marble rounded-full px-3 py-1.5 text-sm" aria-label="Close Field Guide">
             ✕
           </button>
         </header>
-        <nav className="flex gap-1 overflow-x-auto border-b border-[rgba(201,162,75,0.18)] px-3 py-2 scrollbar-none">
+        <nav className="flex gap-1 overflow-x-auto border-b border-[#D9CCB3] px-3 py-2 scrollbar-none">
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -430,7 +433,7 @@ export function RulesModal({ isOpen, onClose }: RulesModalProps): ReactElement |
           {/* Scroll hint: fades in while more content sits below the fold. */}
           <div
             aria-hidden
-            className={`pointer-events-none absolute inset-x-0 bottom-0 h-12 rounded-b-2xl bg-gradient-to-t from-[#0f0d13] via-[#0f0d13]/70 to-transparent transition-opacity duration-200 ${moreBelow ? 'opacity-100' : 'opacity-0'}`}
+            className={`pointer-events-none absolute inset-x-0 bottom-0 h-12 rounded-b-2xl bg-gradient-to-t from-[#FBF8F1] via-[#FBF8F1]/70 to-transparent transition-opacity duration-200 ${moreBelow ? 'opacity-100' : 'opacity-0'}`}
           />
         </div>
       </div>
