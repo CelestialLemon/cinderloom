@@ -1,0 +1,24 @@
+name: CI
+
+# Typecheck, the Vitest suite and the production build, on every PR to dev or main and every push to them. (The Playwright
+# end-to-end run, `npm run e2e`, needs a browser and stays local.)
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck     # tsc --noEmit
+      - run: npm test              # engine rules, AI, draft, chronicle and art
+      - run: npm run build         # tsc -b, then vite build into dist/

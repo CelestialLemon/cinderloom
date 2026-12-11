@@ -1,0 +1,100 @@
+name: Pages
+
+# Cinderloom on GitHub Pages (the gh-pages branch, written by .github/scripts/pages.sh):
+#   main -> https://celestiallemon.github.io/cinderloom/main/ (the site's root sends players here)
+#   dev  -> .../dev/
+#   each open pull request -> .../pr-<number>/, linked in a comment on it, and removed when it closes
+# Every run also removes the previews of closed pull requests, and a daily run cleans up after any that were missed.
+# Running it by hand on main or dev publishes that branch again.
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write          # push gh-pages
+  pages: write             # request the Pages build
+  pull-requests: write     # the preview comment
+
+concurrency:
+  # One run at a time per pull request (a newer push replaces its older run), per branch for main and dev (so a push to one
+  # never cancels the other's waiting run), and per kind of run otherwise. Runs in different groups can overlap: pages.sh
+  # retries if gh-pages moved under it.
+  group: pages-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('{0}-{1}', github.event_name, github.ref_name) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  publish:
+    # Pull requests from forks get a read-only token, so they get no preview.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      # A branch's own folder: pushes to main and dev, and runs by hand on them.
+      BRANCH: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref_name == 'main' || github.ref_name == 'dev') && github.ref_name || '' }}
+    steps:
+      - name: What to build
+        id: plan
+        env:
+          CLOSED: ${{ github.event.action == 'closed' }}
+        run: |
+          if [ -n "$BRANCH" ] || { [ -n "$PR" ] && [ "$CLOSED" != true ]; }; then echo "build=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        with:
+          # A build checks out what it publishes (the pull request's own head); anything else runs the default branch's copy
+          # of the script.
+          ref: ${{ steps.plan.outputs.build == 'true' && (github.event.pull_request.head.sha || github.sha) || github.event.repository.default_branch }}
+      - uses: actions/setup-node@v4
+        if: steps.plan.outputs.build == 'true'
+        with:
+          node-version: 26
+          cache: npm
+      - if: steps.plan.outputs.build == 'true'
+        run: npm ci
+      # A branch is typechecked and tested before it goes up (CI checks every pull request already).
+      - if: env.BRANCH != ''
+        run: npm run typecheck
+      - if: env.BRANCH != ''
+        run: npm test
+      - if: steps.plan.outputs.build == 'true'
+        run: npm run build
+
+      # Runs can start out of order: pages.sh skips a change that is no longer wanted (an old head, a reopened pull request).
+      - name: Publish ${{ env.BRANCH }}
+        if: env.BRANCH != ''
+        run: .github/scripts/pages.sh "$BRANCH" dist
+      - name: Publish the preview
+        id: preview
+        if: github.event_name == 'pull_request' && github.event.action != 'closed'
+        env:
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+        run: .github/scripts/pages.sh "pr-$PR" dist
+      - name: Remove the preview
+        id: removed
+        if: github.event_name == 'pull_request' && github.event.action == 'closed'
+        run: .github/scripts/pages.sh "pr-$PR"
+      - name: Clean up
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && env.BRANCH == '')
+        run: .github/scripts/pages.sh
+
+      - name: Comment on the pull request
+        if: steps.preview.outputs.done == 'true' || steps.removed.outputs.done == 'true'
+        env:
+          SHA: ${{ github.event.pull_request.head.sha }}
+          CLOSED: ${{ github.event.action == 'closed' }}
+        run: |
+          url="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/pr-$PR/"
+          if [ "$CLOSED" = true ]; then
+            body="<!-- pages-preview -->"$'\n'"The preview has been removed: this pull request is closed."
+          else
+            body="<!-- pages-preview -->"$'\n'"**Preview** (at ${SHA::7}; give Pages a minute or two to update): [play this build]($url)."
+          fi
+          id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- pages-preview -->")) | .id' | head -1)"
+          if [ -n "$id" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" --silent
+          else gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" --silent; fi
